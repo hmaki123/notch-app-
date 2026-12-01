@@ -492,7 +492,9 @@ class IslandStateEngineTest {
         runCurrent()
 
         val reset = engine.settings.value
-        assertEquals(com.falcon.notch.data.AnimationSpeedPreset.FAST, reset.animationSpeedPreset)
+        assertEquals(com.falcon.notch.data.AnimationSpeedPreset.BULLET, reset.animationSpeedPreset)
+        assertEquals(0.76f, reset.glassOpacity, 0.001f)
+        assertEquals(com.falcon.notch.data.ExpandedCardStyle.LIQUID_GLASS, reset.expandedCardStyle)
         assertTrue(reset.enableHaptics)
     }
 

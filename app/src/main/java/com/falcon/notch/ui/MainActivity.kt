@@ -15,8 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,13 +51,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,51 +137,99 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class PermissionSnapshot(
+    val canDrawOverlays: Boolean,
+    val isAccessibilityReady: Boolean,
+    val isNotifReady: Boolean,
+    val isBatteryIgnored: Boolean,
+    val canWriteSettings: Boolean,
+    val isBluetoothGranted: Boolean,
+    val isUsageAccessGranted: Boolean,
+    val isSecureSettingsGranted: Boolean
+)
+
+private data class ServiceConnState(
+    val overlayConnected: Boolean,
+    val notifConnected: Boolean,
+    val accessibilityConnected: Boolean
+)
+
 @Composable
 private fun FalconNotchAppRoot(
     onRequestBluetoothPermission: ((Boolean) -> Unit) -> Unit
 ) {
     val app = FalconNotchApp.instance
     val settings by app.stateEngine.settings.collectAsState()
-    val snapshot by app.stateEngine.snapshot.collectAsState()
+    val connStateFlow = remember(app.stateEngine) {
+        app.stateEngine.snapshot
+            .map {
+                ServiceConnState(
+                    overlayConnected = it.isOverlayHostConnected,
+                    notifConnected = it.isNotificationListenerConnected,
+                    accessibilityConnected = it.isAccessibilityConnected
+                )
+            }
+            .distinctUntilChanged()
+    }
+    val connState by connStateFlow.collectAsState(
+        initial = app.stateEngine.snapshot.value.let {
+            ServiceConnState(it.isOverlayHostConnected, it.isNotificationListenerConnected, it.isAccessibilityConnected)
+        }
+    )
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
-    var canDrawOverlays by remember { mutableStateOf(PermissionUtils.canDrawOverlays(context)) }
-    var isAccessibilityReady by remember { mutableStateOf(PermissionUtils.isAccessibilityEnabled(context)) }
-    var isNotifReady by remember { mutableStateOf(PermissionUtils.isNotificationListenerEnabled(context)) }
-    var isBatteryIgnored by remember { mutableStateOf(PermissionUtils.isIgnoringBatteryOptimizations(context)) }
-    var canWriteSettings by remember { mutableStateOf(PermissionUtils.canWriteSettings(context)) }
-    var isBluetoothGranted by remember { mutableStateOf(PermissionUtils.isBluetoothConnectGranted(context)) }
-    var isUsageAccessGranted by remember { mutableStateOf(PermissionUtils.hasUsageStatsPermission(context)) }
-    var isSecureSettingsGranted by remember { mutableStateOf(PermissionUtils.hasSecureSettingsPermission(context)) }
+    var perms by remember {
+        mutableStateOf(
+            PermissionSnapshot(
+                canDrawOverlays = PermissionUtils.canDrawOverlays(context),
+                isAccessibilityReady = PermissionUtils.isAccessibilityEnabled(context),
+                isNotifReady = PermissionUtils.isNotificationListenerEnabled(context),
+                isBatteryIgnored = PermissionUtils.isIgnoringBatteryOptimizations(context),
+                canWriteSettings = PermissionUtils.canWriteSettings(context),
+                isBluetoothGranted = PermissionUtils.isBluetoothConnectGranted(context),
+                isUsageAccessGranted = PermissionUtils.hasUsageStatsPermission(context),
+                isSecureSettingsGranted = PermissionUtils.hasSecureSettingsPermission(context)
+            )
+        )
+    }
 
-    val refreshAllPermissions: (Boolean) -> Unit = { rebindIfNeeded ->
-        val prevOverlay = canDrawOverlays
-        val prevAcc = isAccessibilityReady
-        val prevNotif = isNotifReady
-        canDrawOverlays = PermissionUtils.canDrawOverlays(context)
-        isAccessibilityReady = PermissionUtils.isAccessibilityEnabled(context)
-        isNotifReady = PermissionUtils.isNotificationListenerEnabled(context)
-        isBatteryIgnored = PermissionUtils.isIgnoringBatteryOptimizations(context)
-        canWriteSettings = PermissionUtils.canWriteSettings(context)
-        isBluetoothGranted = PermissionUtils.isBluetoothConnectGranted(context)
-        isUsageAccessGranted = PermissionUtils.hasUsageStatsPermission(context)
-        isSecureSettingsGranted = PermissionUtils.hasSecureSettingsPermission(context)
-        if (rebindIfNeeded ||
-            prevOverlay != canDrawOverlays ||
-            prevAcc != isAccessibilityReady ||
-            prevNotif != isNotifReady
-        ) {
-            app.stateEngine.notifyOverlayPermissionChanged()
-        }
-        if (rebindIfNeeded) {
-            NotchKeepAliveHelper.ensureRunningIfEligible(context)
-            if (isNotifReady && !app.stateEngine.snapshot.value.isNotificationListenerConnected) {
-                runCatching {
-                    NotificationListenerService.requestRebind(
-                        ComponentName(context, IslandNotificationListener::class.java)
+    val refreshAllPermissions: (Boolean) -> Unit = remember(context, app, scope) {
+        { rebindIfNeeded ->
+            scope.launch {
+                val fresh = withContext(Dispatchers.IO) {
+                    PermissionSnapshot(
+                        canDrawOverlays = PermissionUtils.canDrawOverlays(context),
+                        isAccessibilityReady = PermissionUtils.isAccessibilityEnabled(context),
+                        isNotifReady = PermissionUtils.isNotificationListenerEnabled(context),
+                        isBatteryIgnored = PermissionUtils.isIgnoringBatteryOptimizations(context),
+                        canWriteSettings = PermissionUtils.canWriteSettings(context),
+                        isBluetoothGranted = PermissionUtils.isBluetoothConnectGranted(context),
+                        isUsageAccessGranted = PermissionUtils.hasUsageStatsPermission(context),
+                        isSecureSettingsGranted = PermissionUtils.hasSecureSettingsPermission(context)
                     )
+                }
+                val prev = perms
+                if (fresh != prev) {
+                    perms = fresh
+                }
+                if (rebindIfNeeded ||
+                    prev.canDrawOverlays != fresh.canDrawOverlays ||
+                    prev.isAccessibilityReady != fresh.isAccessibilityReady ||
+                    prev.isNotifReady != fresh.isNotifReady
+                ) {
+                    app.stateEngine.notifyOverlayPermissionChanged()
+                }
+                if (rebindIfNeeded) {
+                    NotchKeepAliveHelper.ensureRunningIfEligible(context)
+                    if (fresh.isNotifReady && !app.stateEngine.snapshot.value.isNotificationListenerConnected) {
+                        runCatching {
+                            NotificationListenerService.requestRebind(
+                                ComponentName(context, IslandNotificationListener::class.java)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -219,7 +272,6 @@ private fun FalconNotchAppRoot(
                 false,
                 settingsObserver
             )
-            cr.registerContentObserver(Settings.System.CONTENT_URI, true, settingsObserver)
         }
 
         onDispose {
@@ -231,30 +283,29 @@ private fun FalconNotchAppRoot(
 
     // Two-way continuous sync + auto-healing whenever services or permissions change in system or app!
     LaunchedEffect(
-        canDrawOverlays,
-        isAccessibilityReady,
-        isNotifReady,
-        snapshot.isOverlayHostConnected,
-        snapshot.isNotificationListenerConnected,
-        snapshot.isAccessibilityConnected,
+        perms.canDrawOverlays,
+        perms.isAccessibilityReady,
+        perms.isNotifReady,
+        connState.overlayConnected,
+        connState.notifConnected,
+        connState.accessibilityConnected,
         settings.masterEnabled
     ) {
-        refreshAllPermissions(false)
         if (!settings.masterEnabled) {
             NotchKeepAliveHelper.stopAll(context)
             return@LaunchedEffect
         }
-        if (isAccessibilityReady && !snapshot.isAccessibilityConnected) {
+        if (perms.isAccessibilityReady && !connState.accessibilityConnected) {
             NotchKeepAliveHelper.ensureServicesHealthyAsync(context)
         }
-        if (isNotifReady && !snapshot.isNotificationListenerConnected) {
+        if (perms.isNotifReady && !connState.notifConnected) {
             val cn = ComponentName(context, IslandNotificationListener::class.java)
             repeat(5) { attempt ->
                 if (app.stateEngine.snapshot.value.isNotificationListenerConnected) return@LaunchedEffect
                 runCatching { NotificationListenerService.requestRebind(cn) }
                 delay(1200L * (attempt + 1))
             }
-        } else if (canDrawOverlays && snapshot.isNotificationListenerConnected && !snapshot.isOverlayHostConnected) {
+        } else if (perms.canDrawOverlays && connState.notifConnected && !connState.overlayConnected) {
             app.stateEngine.notifyOverlayPermissionChanged()
         }
     }
@@ -488,66 +539,97 @@ private fun FalconNotchAppRoot(
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        Crossfade(
-                            targetState = selectedTab,
-                            animationSpec = tween(durationMillis = 150),
-                            label = "tabFade"
-                        ) { tab ->
-                            when (tab) {
-                                0 -> HomeScreen(
-                                    listState = homeListState,
-                                    settings = settings,
-                                    snapshot = snapshot,
-                                    canDrawOverlays = canDrawOverlays,
-                                    isAccessibilityReady = isAccessibilityReady,
-                                    isNotifReady = isNotifReady,
-                                    engine = app.stateEngine,
-                                    onUpdateSettings = onUpdate,
-                                    onNavigateSetup = { selectedTab = 3 }
-                                )
-
-                                1 -> ModulesScreen(
-                                    listState = modulesListState,
-                                    settings = settings,
-                                    pocketRepository = app.pocketRepository,
-                                    onUpdateSettings = onUpdate
-                                )
-
-                                2 -> DesignCalibrationScreen(
-                                    listState = designListState,
-                                    settings = settings,
-                                    snapshot = snapshot,
-                                    canDrawOverlays = canDrawOverlays,
-                                    isAccessibilityReady = isAccessibilityReady,
-                                    engine = app.stateEngine,
-                                    onUpdateSettings = onUpdate,
-                                    onResetCalibration = { app.stateEngine.resetCalibration() }
-                                )
-
-                                3 -> XosSetupScreen(
-                                    listState = setupListState,
-                                    canDrawOverlays = canDrawOverlays,
-                                    isOverlayHostConnected = snapshot.isOverlayHostConnected,
-                                    isAccessibilityReady = isAccessibilityReady,
-                                    isAccessibilityConnected = snapshot.isAccessibilityConnected,
-                                    isNotifReady = isNotifReady,
-                                    isNotifConnected = snapshot.isNotificationListenerConnected,
-                                    isBatteryIgnored = isBatteryIgnored,
-                                    canWriteSettings = canWriteSettings,
-                                    isBluetoothGranted = isBluetoothGranted,
-                                    isUsageAccessGranted = isUsageAccessGranted,
-                                    isSecureSettingsGranted = isSecureSettingsGranted,
-                                    onRequestBluetoothPermission = {
-                                        onRequestBluetoothPermission { granted ->
-                                            isBluetoothGranted = granted
-                                        }
-                                    }
-                                )
+                        // Instant 0ms tab switch (zero double-screen composition overhead!) + scoped snapshot collection
+                        ActiveTabContent(
+                            selectedTab = selectedTab,
+                            settings = settings,
+                            perms = perms,
+                            connState = connState,
+                            homeListState = homeListState,
+                            modulesListState = modulesListState,
+                            designListState = designListState,
+                            setupListState = setupListState,
+                            onUpdate = onUpdate,
+                            onNavigateSetup = { selectedTab = 3 },
+                            onRequestBluetoothPermission = {
+                                onRequestBluetoothPermission { granted ->
+                                    perms = perms.copy(isBluetoothGranted = granted)
+                                }
                             }
-                        }
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActiveTabContent(
+    selectedTab: Int,
+    settings: NotchSettings,
+    perms: PermissionSnapshot,
+    connState: ServiceConnState,
+    homeListState: LazyListState,
+    modulesListState: LazyListState,
+    designListState: LazyListState,
+    setupListState: LazyListState,
+    onUpdate: ((NotchSettings) -> NotchSettings) -> Unit,
+    onNavigateSetup: () -> Unit,
+    onRequestBluetoothPermission: () -> Unit
+) {
+    val app = FalconNotchApp.instance
+    when (selectedTab) {
+        0 -> {
+            val snapshot by app.stateEngine.snapshot.collectAsState()
+            HomeScreen(
+                listState = homeListState,
+                settings = settings,
+                snapshot = snapshot,
+                canDrawOverlays = perms.canDrawOverlays,
+                isAccessibilityReady = perms.isAccessibilityReady,
+                isNotifReady = perms.isNotifReady,
+                engine = app.stateEngine,
+                onUpdateSettings = onUpdate,
+                onNavigateSetup = onNavigateSetup
+            )
+        }
+
+        1 -> ModulesScreen(
+            listState = modulesListState,
+            settings = settings,
+            pocketRepository = app.pocketRepository,
+            onUpdateSettings = onUpdate
+        )
+
+        2 -> {
+            val snapshot by app.stateEngine.snapshot.collectAsState()
+            DesignCalibrationScreen(
+                listState = designListState,
+                settings = settings,
+                snapshot = snapshot,
+                canDrawOverlays = perms.canDrawOverlays,
+                isAccessibilityReady = perms.isAccessibilityReady,
+                engine = app.stateEngine,
+                onUpdateSettings = onUpdate,
+                onResetCalibration = { app.stateEngine.resetCalibration() }
+            )
+        }
+
+        3 -> XosSetupScreen(
+            listState = setupListState,
+            canDrawOverlays = perms.canDrawOverlays,
+            isOverlayHostConnected = connState.overlayConnected,
+            isAccessibilityReady = perms.isAccessibilityReady,
+            isAccessibilityConnected = connState.accessibilityConnected,
+            isNotifReady = perms.isNotifReady,
+            isNotifConnected = connState.notifConnected,
+            isBatteryIgnored = perms.isBatteryIgnored,
+            canWriteSettings = perms.canWriteSettings,
+            isBluetoothGranted = perms.isBluetoothGranted,
+            isUsageAccessGranted = perms.isUsageAccessGranted,
+            isSecureSettingsGranted = perms.isSecureSettingsGranted,
+            onRequestBluetoothPermission = onRequestBluetoothPermission
+        )
     }
 }

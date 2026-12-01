@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -184,6 +185,32 @@ class OverlayWindowHost(
     private var pendingClipboardForce = false
     private var clipboardFocusTimeoutJob: Job? = null
 
+    private data class WindowSyncKey(
+        val displayState: IslandDisplayState,
+        val isDeviceLocked: Boolean,
+        val suppressOverlay: Boolean,
+        val isLandscape: Boolean,
+        val isCalibrationPreview: Boolean,
+        val isGestureScrubbing: Boolean,
+        val isKeyboardInputActive: Boolean,
+        val isGamingModeActive: Boolean,
+        val hasPrimary: Boolean,
+        val hasUnseenNotifications: Boolean,
+        val hasRecentNotifications: Boolean,
+        val cutoutBottomDp: Float,
+        val masterEnabled: Boolean,
+        val hideInLandscape: Boolean,
+        val visibilityMode: VisibilityMode,
+        val invisibleTouchZone: Boolean,
+        val enableNotifications: Boolean,
+        val offsetX: Float,
+        val offsetY: Float,
+        val cameraGapWidth: Float,
+        val cameraPosition: CameraPosition,
+        val expandedWidthPercent: Int,
+        val animationSpeedPreset: com.falcon.notch.data.AnimationSpeedPreset
+    )
+
     private var brightnessJob: Job? = null
     private var windowSyncJob: Job? = null
 
@@ -237,9 +264,36 @@ class OverlayWindowHost(
         }
 
         windowSyncJob = scope.launch {
-            combine(engine.snapshot, engine.settings) { snap, cfg -> snap to cfg }
-                .collect { (snap, cfg) ->
-                    updateOverlayWindowParams(snap, cfg)
+            combine(engine.snapshot, engine.settings) { snap, cfg ->
+                WindowSyncKey(
+                    displayState = snap.displayState,
+                    isDeviceLocked = snap.isDeviceLocked,
+                    suppressOverlay = snap.suppressOverlayForScreenshot,
+                    isLandscape = snap.isLandscape,
+                    isCalibrationPreview = snap.isCalibrationPreview,
+                    isGestureScrubbing = snap.isGestureScrubbing,
+                    isKeyboardInputActive = snap.isKeyboardInputActive,
+                    isGamingModeActive = snap.isGamingModeActive,
+                    hasPrimary = snap.primaryActivity != null,
+                    hasUnseenNotifications = snap.hasUnseenNotifications,
+                    hasRecentNotifications = snap.recentNotifications.isNotEmpty(),
+                    cutoutBottomDp = snap.cutoutBottomDp,
+                    masterEnabled = cfg.masterEnabled,
+                    hideInLandscape = cfg.hideInLandscape,
+                    visibilityMode = cfg.visibilityMode,
+                    invisibleTouchZone = cfg.invisibleCameraTouchZone,
+                    enableNotifications = cfg.enableNotifications,
+                    offsetX = cfg.offsetX,
+                    offsetY = cfg.offsetY,
+                    cameraGapWidth = cfg.cameraGapWidth,
+                    cameraPosition = cfg.cameraPosition,
+                    expandedWidthPercent = cfg.expandedWidthPercent,
+                    animationSpeedPreset = cfg.animationSpeedPreset
+                )
+            }
+                .distinctUntilChanged()
+                .collect {
+                    updateOverlayWindowParams(engine.snapshot.value, engine.settings.value)
                 }
         }
         return true
@@ -486,7 +540,7 @@ class OverlayWindowHost(
                         // Watchdog guarantees dual-window handoff can NEVER deadlock if Compose cancels mid-close!
                         closeHandoffTimeoutJob?.cancel()
                         closeHandoffTimeoutJob = scope.launch {
-                            delay(420L)
+                            delay(240L)
                             if (isExpandedAnimatingClose ||
                                 (isExpandedSurfaceCovering.value && engine.snapshot.value.displayState != IslandDisplayState.EXPANDED)
                             ) {
@@ -619,12 +673,17 @@ class OverlayWindowHost(
         val eParams = expandedParams ?: return
         if (!isAttached) return
 
-        val liveInteractive = powerManager?.isInteractive != false
-        val liveLocked = !liveInteractive || (keyguardManager?.isKeyguardLocked == true)
-        if (snap.isDeviceLocked && !liveLocked) {
-            engine.setDeviceLocked(false)
+        // Zero main-thread Binder IPC on normal unlocked updates: only self-heal when snap reports locked!
+        val effectivelyLocked = if (snap.isDeviceLocked) {
+            val liveInteractive = powerManager?.isInteractive != false
+            val liveLocked = !liveInteractive || (keyguardManager?.isKeyguardLocked == true)
+            if (!liveLocked) {
+                engine.setDeviceLocked(false)
+            }
+            liveLocked
+        } else {
+            false
         }
-        val effectivelyLocked = liveLocked && snap.isDeviceLocked
 
         if (effectivelyLocked || snap.suppressOverlayForScreenshot) {
             delayedRetractJob?.cancel()
@@ -652,7 +711,10 @@ class OverlayWindowHost(
         }
 
         if (isExpanded && !lastExpandedState) {
-            runCatching { audioManager?.ringerMode }?.getOrNull()?.let(engine::setRingerMode)
+            // Sync ringer icon asynchronously off Main thread so Frame 0 of card expand has ZERO IPC stall!
+            scope.launch(Dispatchers.Default) {
+                runCatching { audioManager?.ringerMode }?.getOrNull()?.let(engine::setRingerMode)
+            }
         }
         lastExpandedState = isExpanded
 
@@ -684,7 +746,8 @@ class OverlayWindowHost(
         } else {
             baseExpandedFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         }
-        if (expandedActiveNow) {
+        // Release touch input the exact instant collapse begins so touches pass straight through at 0ms!
+        if (isExpanded) {
             targetExpandedFlags = targetExpandedFlags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         } else {
             targetExpandedFlags = targetExpandedFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -728,9 +791,9 @@ class OverlayWindowHost(
             isHoldingRetract = true
             delayedRetractJob?.cancel()
             val retractMs = when (cfg.animationSpeedPreset) {
-                com.falcon.notch.data.AnimationSpeedPreset.BULLET -> 140L
-                com.falcon.notch.data.AnimationSpeedPreset.FAST -> 170L
-                com.falcon.notch.data.AnimationSpeedPreset.SMOOTH -> 215L
+                com.falcon.notch.data.AnimationSpeedPreset.BULLET -> 75L
+                com.falcon.notch.data.AnimationSpeedPreset.FAST -> 100L
+                com.falcon.notch.data.AnimationSpeedPreset.SMOOTH -> 140L
             }
             delayedRetractJob = scope.launch {
                 delay(retractMs)

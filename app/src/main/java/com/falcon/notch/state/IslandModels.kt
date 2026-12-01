@@ -3,6 +3,8 @@ package com.falcon.notch.state
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.falcon.notch.data.CalibrationPreviewMode
 
 enum class IslandDisplayState {
@@ -39,17 +41,20 @@ enum class NavDirection {
     DESTINATION
 }
 
+@Immutable
 data class ReplyActionData(
     val actionIntent: PendingIntent,
     val remoteInput: RemoteInput,
     val label: String
 )
 
+@Immutable
 data class NotificationActionData(
     val title: String,
     val actionIntent: PendingIntent
 )
 
+@Stable
 sealed class IslandActivity {
     abstract val id: String
     abstract val priority: Int
@@ -177,6 +182,7 @@ sealed class IslandActivity {
     }
 }
 
+@Stable
 data class IslandSnapshot(
     val displayState: IslandDisplayState = IslandDisplayState.HIDDEN,
     val primaryActivity: IslandActivity? = null,

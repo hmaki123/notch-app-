@@ -2,6 +2,7 @@ package com.falcon.notch.ui.screens
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -481,8 +482,8 @@ private fun ModuleFlatRow(
         if (extraContent != null) {
             AnimatedVisibility(
                 visible = checked,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+                enter = fadeIn(tween(90)) + expandVertically(tween(110)),
+                exit = fadeOut(tween(75)) + shrinkVertically(tween(95))
             ) {
                 Column(
                     modifier = Modifier

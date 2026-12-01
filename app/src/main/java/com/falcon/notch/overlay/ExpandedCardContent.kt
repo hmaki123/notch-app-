@@ -147,8 +147,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
-private val LocalCardPrimaryFg = compositionLocalOf { Color(0xFFF5F3EE) }
-private val LocalCardMutedFg = compositionLocalOf { Color(0xFF9A9892) }
+private val LocalCardPrimaryFg = compositionLocalOf { Color.White }
+private val LocalCardMutedFg = compositionLocalOf { Color(0xFFD2D8E2) }
 
 @Composable
 fun ExpandedCardContent(
@@ -479,7 +479,7 @@ fun ExpandedCardContent(
                             onDragStart = { dragY = 0f },
                             onVerticalDrag = { _, dragAmount ->
                                 dragY += dragAmount
-                                if (dragY < -28f) {
+                                if (dragY < -20f) {
                                     engine.collapse()
                                 }
                             }
@@ -518,23 +518,23 @@ private fun MiniGlassChip(
     val isLightCard = primaryFg.red < 0.4f && primaryFg.green < 0.4f && primaryFg.blue < 0.4f
     val headerShape = RoundedCornerShape(8.dp)
     val bgColor = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.14f) else primaryFg.copy(alpha = 0.04f)
-        ExpandedCardStyle.MINIMAL_FLAT -> if (selected) primaryFg.copy(alpha = 0.13f) else primaryFg.copy(alpha = 0.04f)
-        ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA).copy(alpha = 0.24f) else primaryFg.copy(alpha = 0.05f)
-        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.28f) else primaryFg.copy(alpha = 0.07f)
+        ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.18f) else primaryFg.copy(alpha = 0.08f)
+        ExpandedCardStyle.MINIMAL_FLAT -> if (selected) primaryFg.copy(alpha = 0.17f) else primaryFg.copy(alpha = 0.08f)
+        ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA).copy(alpha = 0.28f) else primaryFg.copy(alpha = 0.09f)
+        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.30f) else (if (isLightCard) Color.White.copy(alpha = 0.38f) else Color(0xFF04070D).copy(alpha = 0.32f))
     }
     val borderColor = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.80f) else primaryFg.copy(alpha = 0.22f)
-        ExpandedCardStyle.MINIMAL_FLAT -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.72f) else primaryFg.copy(alpha = 0.14f)
-        ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA) else Color(0xFF60A5FA).copy(alpha = 0.28f)
-        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.85f) else primaryFg.copy(alpha = 0.16f)
+        ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.85f) else primaryFg.copy(alpha = 0.28f)
+        ExpandedCardStyle.MINIMAL_FLAT -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.78f) else primaryFg.copy(alpha = 0.20f)
+        ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA) else Color(0xFF60A5FA).copy(alpha = 0.34f)
+        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.88f) else primaryFg.copy(alpha = 0.22f)
     }
     val borderW = if (selected) 1.15.dp else 0.8.dp
     val textColor = when (cardStyle) {
         ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg else mutedFg
         ExpandedCardStyle.MINIMAL_FLAT -> if (selected) primaryFg else mutedFg
-        ExpandedCardStyle.NEON_STUDIO -> if (selected) (if (isLightCard) Color(0xFF1D4ED8) else Color(0xFFE0F2FE)) else mutedFg
-        ExpandedCardStyle.LIQUID_GLASS -> if (selected) (if (isLightCard) Color(0xFF0369A1) else Color(0xFFE0F2FE)) else primaryFg.copy(alpha = 0.78f)
+        ExpandedCardStyle.NEON_STUDIO -> if (selected) (if (isLightCard) Color(0xFF1D4ED8) else Color(0xFFF0F9FF)) else mutedFg
+        ExpandedCardStyle.LIQUID_GLASS -> if (selected) (if (isLightCard) Color(0xFF0369A1) else Color.White) else primaryFg.copy(alpha = 0.88f)
     }
     val underlineColor = when (cardStyle) {
         ExpandedCardStyle.EDITORIAL_MONO -> if (isLightCard) Color(0xFF2563EB) else Color(0xFF60A5FA)
@@ -579,8 +579,9 @@ private fun MiniGlassChip(
                 text = label,
                 color = textColor,
                 fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                 letterSpacing = 0.2.sp,
+                style = TextStyle(shadow = glassTextShadowFor(textColor)),
                 maxLines = 1
             )
         }
@@ -1230,16 +1231,8 @@ fun ExpandedCardPreviewContent(
     }
 }
 
-private val expandedImageBitmapCache = LruCache<Bitmap, ImageBitmap>(32)
-
 @Composable
-private fun rememberCachedImageBitmap(bmp: Bitmap): ImageBitmap {
-    return remember(bmp) {
-        expandedImageBitmapCache.get(bmp) ?: bmp.asImageBitmap().also {
-            expandedImageBitmapCache.put(bmp, it)
-        }
-    }
-}
+private fun rememberCachedImageBitmap(bmp: Bitmap): ImageBitmap = rememberNotchImageBitmap(bmp)
 
 @Composable
 private fun BoxScope.VerticalScrollIndicatorBar(
@@ -1584,10 +1577,14 @@ private fun NotificationTrayRow(
                 }
             )
             .clip(RoundedCornerShape(13.dp))
-            .background(if (isEditorial) Color.Transparent else primaryFg.copy(alpha = 0.06f))
+            .background(
+                if (isEditorial) Color(0xFF04070D).copy(alpha = 0.26f)
+                else if (primaryFg.luminance() > 0.45f) Color(0xFF04070D).copy(alpha = 0.34f)
+                else Color.White.copy(alpha = 0.48f)
+            )
             .border(
                 0.8.dp,
-                if (isEditorial) primaryFg.copy(alpha = 0.22f) else primaryFg.copy(alpha = 0.14f),
+                if (isEditorial) primaryFg.copy(alpha = 0.24f) else primaryFg.copy(alpha = 0.18f),
                 RoundedCornerShape(13.dp)
             )
             .clickable(onClick = onSelect)
@@ -1631,6 +1628,7 @@ private fun NotificationTrayRow(
                     color = primaryFg,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
+                    style = TextStyle(shadow = glassTextShadowFor(primaryFg)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1645,9 +1643,10 @@ private fun NotificationTrayRow(
             if (n.message.isNotBlank()) {
                 Text(
                     text = n.message,
-                    color = primaryFg.copy(alpha = 0.84f),
+                    color = primaryFg.copy(alpha = 0.94f),
                     fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
+                    lineHeight = 15.5.sp,
+                    style = TextStyle(shadow = glassTextShadowFor(primaryFg)),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1854,24 +1853,23 @@ private fun NotificationExpandedBody(
                         engine.noteExpandedCardInteraction()
                     }
                 }
-                val msgSurfaceBg = when (settings.expandedCardStyle) {
-                    ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.045f)
-                    ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.05f)
-                    ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.07f)
-                    ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.06f)
+                val msgSurfaceBg = when {
+                    isLightCard -> Color.White.copy(alpha = 0.52f)
+                    settings.expandedCardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
+                    else -> Color(0xFF04070D).copy(alpha = 0.36f)
                 }
                 val msgSurfaceBorder = when (settings.expandedCardStyle) {
-                    ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.14f)
-                    ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.10f)
-                    ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.28f)
-                    ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.14f)
+                    ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.20f)
+                    ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.14f)
+                    ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.34f)
+                    ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.20f)
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(msgSurfaceBg)
-                        .border(0.7.dp, msgSurfaceBorder, RoundedCornerShape(12.dp))
+                        .border(0.75.dp, msgSurfaceBorder, RoundedCornerShape(12.dp))
                         .heightIn(max = maxMsgScrollH)
                 ) {
                     Column(
@@ -1888,9 +1886,10 @@ private fun NotificationExpandedBody(
                     ) {
                         Text(
                             text = notif.message,
-                            color = primaryFg.copy(alpha = 0.94f),
+                            color = primaryFg.copy(alpha = 0.98f),
                             fontSize = 13.sp,
-                            lineHeight = 19.sp
+                            lineHeight = 19.sp,
+                            style = TextStyle(shadow = glassTextShadowFor(primaryFg))
                         )
                     }
                     VerticalScrollIndicatorBar(
@@ -1935,17 +1934,16 @@ private fun NotificationExpandedBody(
 
         if (settings.enableQuickReply && notif.replyAction != null) {
             val replyStyle = settings.expandedCardStyle
-            val replyBg = when (replyStyle) {
-                ExpandedCardStyle.EDITORIAL_MONO -> Color.Transparent
-                ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.06f)
-                ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.12f)
-                ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.10f)
+            val replyBg = when {
+                isLightCard -> Color.White.copy(alpha = 0.54f)
+                replyStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
+                else -> Color(0xFF04070D).copy(alpha = 0.36f)
             }
             val replyBorder = when (replyStyle) {
-                ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.30f)
-                ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.14f)
-                ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.55f)
-                ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.22f)
+                ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.32f)
+                ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.18f)
+                ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.58f)
+                ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.26f)
             }
             val sendBg = when (replyStyle) {
                 ExpandedCardStyle.EDITORIAL_MONO -> primaryFg
@@ -2090,7 +2088,7 @@ private fun MusicExpandedBody(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (latestNotif.icon != null) {
-                    val img = remember(latestNotif.icon) { latestNotif.icon.asImageBitmap() }
+                    val img = rememberCachedImageBitmap(latestNotif.icon)
                     Image(
                         bitmap = img,
                         contentDescription = null,
@@ -2137,7 +2135,7 @@ private fun MusicExpandedBody(
             if (settings.expandedShowArtwork) {
                 Box(modifier = Modifier.size(artBoxSize)) {
                     if (music.albumArt != null) {
-                        val img = remember(music.albumArt) { music.albumArt.asImageBitmap() }
+                        val img = rememberCachedImageBitmap(music.albumArt)
                         Image(
                             bitmap = img,
                             contentDescription = null,
@@ -2166,7 +2164,7 @@ private fun MusicExpandedBody(
                         }
                     }
                     if (music.appIcon != null && music.appIcon != music.albumArt) {
-                        val appImg = remember(music.appIcon) { music.appIcon.asImageBitmap() }
+                        val appImg = rememberCachedImageBitmap(music.appIcon)
                         Image(
                             bitmap = appImg,
                             contentDescription = null,
@@ -2361,7 +2359,7 @@ private fun CallExpandedBody(
         ) {
             if (showArtwork) {
                 if (call.icon != null) {
-                    val img = remember(call.icon) { call.icon.asImageBitmap() }
+                    val img = rememberCachedImageBitmap(call.icon)
                     Image(
                         bitmap = img,
                         contentDescription = null,
@@ -2840,23 +2838,21 @@ private fun PocketExpandedBody(
     val primaryFg = LocalCardPrimaryFg.current
     val mutedFg = LocalCardMutedFg.current
     val isLightCard = primaryFg.red < 0.4f && primaryFg.green < 0.4f && primaryFg.blue < 0.4f
-    val inputBg = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> Color.Transparent
-        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.06f)
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.12f)
-        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.10f)
+    val inputBg = when {
+        isLightCard -> Color.White.copy(alpha = 0.54f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
+        else -> Color(0xFF04070D).copy(alpha = 0.36f)
     }
     val inputBorder = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.30f)
-        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.14f)
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.55f)
-        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.22f)
+        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.32f)
+        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.18f)
+        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.58f)
+        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.24f)
     }
-    val itemBg = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> Color.Transparent
-        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.05f)
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.10f)
-        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.08f)
+    val itemBg = when {
+        isLightCard -> Color.White.copy(alpha = 0.48f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.40f)
+        else -> Color(0xFF04070D).copy(alpha = 0.32f)
     }
     val saveBg = if (isEditorial) primaryFg else Color(0xFF38BDF8)
     val accentBlue = if (isLightCard) Color(0xFF0284C7) else Color(0xFF60A5FA)
@@ -3057,9 +3053,10 @@ private fun PocketExpandedBody(
                                     )
                                     Text(
                                         text = item.text,
-                                        color = primaryFg.copy(alpha = 0.92f),
+                                        color = primaryFg.copy(alpha = 0.96f),
                                         fontSize = 12.sp,
                                         lineHeight = 16.5.sp,
+                                        style = TextStyle(shadow = glassTextShadowFor(primaryFg)),
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -3143,17 +3140,17 @@ private fun PocketItemReaderCard(
         }
     }
     val itemAccent = if (item.isNote) Color(0xFFFBBF24) else Color(0xFF60A5FA)
-    val readerBg = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.045f)
-        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.05f)
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.07f)
-        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.06f)
+    val isLightReader = primaryFg.luminance() < 0.45f
+    val readerBg = when {
+        isLightReader -> Color.White.copy(alpha = 0.54f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
+        else -> Color(0xFF04070D).copy(alpha = 0.36f)
     }
     val readerBorder = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.16f)
-        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.12f)
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.30f)
-        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.16f)
+        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.20f)
+        ExpandedCardStyle.MINIMAL_FLAT -> primaryFg.copy(alpha = 0.16f)
+        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.34f)
+        ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.22f)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3224,9 +3221,10 @@ private fun PocketItemReaderCard(
             ) {
                 Text(
                     text = item.text,
-                    color = primaryFg.copy(alpha = 0.94f),
+                    color = primaryFg.copy(alpha = 0.98f),
                     fontSize = 13.sp,
-                    lineHeight = 19.sp
+                    lineHeight = 19.sp,
+                    style = TextStyle(shadow = glassTextShadowFor(primaryFg))
                 )
             }
             VerticalScrollIndicatorBar(

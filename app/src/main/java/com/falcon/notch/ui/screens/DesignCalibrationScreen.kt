@@ -683,7 +683,7 @@ fun DesignCalibrationScreen(
             EditorialSectionHeader(strings.designSecExpandedCard)
         }
 
-        item(key = "expanded_card_studio") {
+        item(key = "expanded_card_preview_stage") {
             val widthFrac = settings.expandedWidthPercent.coerceIn(68, 100) / 100f
             val cardCorner = settings.expandedCornerRadius.coerceIn(10, 36).dp
             val cardAccent = if (settings.expandedCardStyle == ExpandedCardStyle.EDITORIAL_MONO) {
@@ -695,7 +695,7 @@ fun DesignCalibrationScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .padding(top = 12.dp, bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Live Scaled Expanded Card Optical Stage synced to snapshot.calibrationCardSampleKind
@@ -781,8 +781,16 @@ fun DesignCalibrationScreen(
                         }
                     }
                 }
+            }
+        }
 
-                // Size, Height & Corner sliders (all LTR!)
+        item(key = "expanded_card_sliders") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 CalibrationSlider(
                     label = strings.expandedWidthLabel,
                     value = settings.expandedWidthPercent.toFloat(),
@@ -809,10 +817,16 @@ fun DesignCalibrationScreen(
                     range = 10f..36f,
                     onChange = { v -> onUpdateSettings { it.copy(expandedCornerRadius = v.roundToInt()) } }
                 )
+            }
+        }
 
+        item(key = "expanded_card_switches") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+            ) {
                 EditorialRowDivider()
-
-                // Inner Card Element Visibility Switches
                 SettingSwitchLine(
                     title = strings.expandedShowTopBar,
                     subtitle = "",
@@ -870,17 +884,13 @@ fun DesignCalibrationScreen(
             EditorialSectionHeader(strings.designSecCalibration)
         }
 
-        item(key = "calibration") {
+        item(key = "cal_position") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(top = 10.dp, bottom = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Physical LTR alignment mapping:
-                // - CameraPosition.RIGHT keeps the camera inside the pill's right edge -> pill extends LEFT!
-                // - CameraPosition.CENTER centers the pill symmetrically around the camera!
-                // - CameraPosition.LEFT keeps the camera inside the pill's left edge -> pill extends RIGHT!
                 SegmentedChoiceRow(
                     label = strings.cameraPosLabel,
                     items = listOf(
@@ -907,7 +917,16 @@ fun DesignCalibrationScreen(
                     range = -6f..48f,
                     onChange = { v -> onUpdateSettings { it.copy(offsetY = v.roundToInt().toFloat()) } }
                 )
+            }
+        }
 
+        item(key = "cal_dimensions") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 CalibrationSlider(
                     label = strings.pillWidth,
                     value = settings.compactWidth,
@@ -939,7 +958,16 @@ fun DesignCalibrationScreen(
                     range = 8f..50f,
                     onChange = { v -> onUpdateSettings { it.copy(cornerRadiusPercent = v.roundToInt()) } }
                 )
+            }
+        }
 
+        item(key = "cal_glass_and_speed") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 5.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 CalibrationSlider(
                     label = strings.glassTransparency,
                     value = settings.glassOpacity,
@@ -1819,6 +1847,12 @@ private fun HsvSpectrumAndSwatches(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(verticalArrangement = Arrangement.spacedBy(if (compactHeight) 10.dp else 12.dp)) {
                 val pureHueColor = remember(hue) { Color(AndroidColor.HSVToColor(floatArrayOf(hue, 1f, 1f))) }
+                val satGradientBrush = remember(pureHueColor) {
+                    Brush.horizontalGradient(colors = listOf(Color.White, pureHueColor))
+                }
+                val valGradientBrush = remember {
+                    Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black))
+                }
                 val spectrumHeight = if (compactHeight) 142.dp else 216.dp
                 val hueHeight = if (compactHeight) 30.dp else 38.dp
 
@@ -1858,8 +1892,8 @@ private fun HsvSpectrumAndSwatches(
                         }
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawRect(brush = Brush.horizontalGradient(colors = listOf(Color.White, pureHueColor)))
-                        drawRect(brush = Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black)))
+                        drawRect(brush = satGradientBrush)
+                        drawRect(brush = valGradientBrush)
 
                         val cx = (sat * size.width).coerceIn(0f, size.width)
                         val cy = ((1f - value) * size.height).coerceIn(0f, size.height)
@@ -1874,6 +1908,9 @@ private fun HsvSpectrumAndSwatches(
                     (0..360 step 30).map { hDeg ->
                         Color(AndroidColor.HSVToColor(floatArrayOf(hDeg.toFloat(), 1f, 1f)))
                     }
+                }
+                val rainbowBrush = remember(trueRainbowStops) {
+                    Brush.horizontalGradient(colors = trueRainbowStops)
                 }
 
                 Box(
@@ -1911,7 +1948,7 @@ private fun HsvSpectrumAndSwatches(
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawRoundRect(
-                            brush = Brush.horizontalGradient(colors = trueRainbowStops),
+                            brush = rainbowBrush,
                             cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
                         )
                         val thumbR = size.height * 0.44f

@@ -48,14 +48,22 @@ object BankGuard {
     @Volatile
     private var appCtx: Context? = null
     @Volatile
+    private var cachedPowerManager: PowerManager? = null
+    @Volatile
+    private var cachedUsageStatsManager: UsageStatsManager? = null
+    @Volatile
     private var guardScope: CoroutineScope? = null
     private var loopJob: Job? = null
     private var restoreJob: Job? = null
+    private var stripVerifyJob: Job? = null
 
     fun start(app: Application, scope: CoroutineScope) {
         guardScope = scope
         if (loopJob?.isActive == true) return
-        appCtx = app.applicationContext
+        val ctxInit = app.applicationContext
+        appCtx = ctxInit
+        cachedPowerManager = ctxInit.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        cachedUsageStatsManager = ctxInit.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
         accSuspended = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_ACC_SUSPENDED, false)
 
@@ -78,7 +86,7 @@ object BankGuard {
                     continue
                 }
 
-                val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val pm = cachedPowerManager
                 if (pm != null && !pm.isInteractive) {
                     delay(2500L)
                     continue
@@ -131,7 +139,9 @@ object BankGuard {
     }
 
     private fun pollOnce(ctx: Context) {
-        val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
+        val usm = cachedUsageStatsManager ?: (ctx.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager)?.also {
+            cachedUsageStatsManager = it
+        } ?: return
         val now = System.currentTimeMillis()
         synchronized(lock) {
             if (needsFullScan) {
@@ -194,6 +204,8 @@ object BankGuard {
         if (paused) {
             restoreJob?.cancel()
             restoreJob = null
+            stripVerifyJob?.cancel()
+            stripVerifyJob = null
             val accConnected = runCatching {
                 FalconNotchApp.instance.stateEngine.snapshot.value.isAccessibilityConnected
             }.getOrDefault(false)
@@ -204,9 +216,21 @@ object BankGuard {
                 prefs.edit().putBoolean(KEY_ACC_SUSPENDED, true).apply()
                 if (PermissionUtils.hasSecureSettingsPermission(ctx)) {
                     PermissionUtils.setAccessibilityServiceEnabled(ctx, false)
+                    // Re-verify twice so simultaneous sibling writes (e.g. 3-Finger Shot) can never re-add us.
+                    stripVerifyJob = guardScope?.launch {
+                        for (checkDelay in longArrayOf(80L, 200L)) {
+                            delay(checkDelay)
+                            if (!_paused.value || !accSuspended) return@launch
+                            if (PermissionUtils.isAccessibilityListedInSettings(ctx)) {
+                                PermissionUtils.setAccessibilityServiceEnabled(ctx, false)
+                            }
+                        }
+                    }
                 }
             }
         } else if (accSuspended) {
+            stripVerifyJob?.cancel()
+            stripVerifyJob = null
             if (!PermissionUtils.hasSecureSettingsPermission(ctx)) {
                 accSuspended = false
                 prefs.edit().putBoolean(KEY_ACC_SUSPENDED, false).apply()
@@ -217,14 +241,16 @@ object BankGuard {
             restoreJob = scope.launch {
                 // Attempt immediate restore, then verify/retry so simultaneous sibling restores
                 // (e.g., 3-Finger Shot restoring at the exact same moment) never overwrite our entry!
-                val delays = longArrayOf(0L, 450L, 950L, 1600L)
+                val delays = longArrayOf(0L, 350L, 800L, 1400L, 2200L)
                 for (waitMs in delays) {
                     if (waitMs > 0L) delay(waitMs)
                     if (_paused.value || !accSuspended) return@launch
                     PermissionUtils.setAccessibilityServiceEnabled(ctx, true)
                     if (waitMs == 0L) delay(320L)
                     if (_paused.value) return@launch
-                    if (PermissionUtils.isAccessibilityBound(ctx)) {
+                    if (PermissionUtils.isAccessibilityListedInSettings(ctx) &&
+                        PermissionUtils.isAccessibilityBound(ctx)
+                    ) {
                         accSuspended = false
                         prefs.edit().putBoolean(KEY_ACC_SUSPENDED, false).apply()
                         return@launch

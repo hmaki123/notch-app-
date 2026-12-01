@@ -1,5 +1,7 @@
 package com.falcon.notch.overlay
 
+import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -50,9 +52,12 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
@@ -78,27 +83,68 @@ import com.falcon.notch.data.MusicWaveStyle
 import kotlin.math.PI
 import kotlin.math.sin
 
+private val sharedOverlayBitmapCache = LruCache<Bitmap, ImageBitmap>(48)
+
+/** Shared GPU-warm Bitmap -> ImageBitmap cache across both Compact Pill and Expanded Card. */
+@Composable
+fun rememberNotchImageBitmap(bmp: Bitmap): ImageBitmap {
+    return remember(bmp) {
+        sharedOverlayBitmapCache.get(bmp) ?: bmp.asImageBitmap().also {
+            sharedOverlayBitmapCache.put(bmp, it)
+        }
+    }
+}
+
+private val DarkGlassTextShadow = Shadow(
+    color = Color(0xA6000000),
+    offset = Offset(0f, 1f),
+    blurRadius = 3f
+)
+
+private val LightGlassTextShadow = Shadow(
+    color = Color(0x8CFFFFFF),
+    offset = Offset(0f, 0.5f),
+    blurRadius = 2f
+)
+
+/** Crisp optical text shadow so text over translucent glass pops over BOTH bright & dark apps. */
+fun glassTextShadowFor(textColor: Color): Shadow =
+    if (textColor.luminance() > 0.42f) DarkGlassTextShadow else LightGlassTextShadow
+
 /** Returns crisp high-contrast foreground color for ANY user-chosen notch color! */
 fun notchForegroundColor(baseColorArgb: Long): Color {
     val c = Color(baseColorArgb)
-    return if (c.luminance() > 0.52f) Color(0xFF0B1120) else Color.White
+    return if (c.luminance() > 0.52f) Color(0xFF070B14) else Color.White
 }
 
 /** Adaptive primary text/icon color for the expanded card background. */
 fun cardForegroundColor(baseColorArgb: Long): Color {
     val c = Color(baseColorArgb)
-    return if (c.luminance() > 0.52f) Color(0xFF0B1120) else Color(0xFFF5F3EE)
+    return if (c.luminance() > 0.52f) Color(0xFF070B14) else Color.White
 }
 
-/** Adaptive muted secondary text color for the expanded card background. */
+/** Adaptive muted secondary text color tuned for high legibility over translucent smoked glass. */
 fun cardMutedForegroundColor(baseColorArgb: Long): Color {
     val c = Color(baseColorArgb)
-    return if (c.luminance() > 0.52f) Color(0xFF475569) else Color(0xFF9A9892)
+    return if (c.luminance() > 0.52f) Color(0xFF334155) else Color(0xFFD2D8E2)
 }
 
 /** Returns crisp high-contrast icon/text tint on top of any accent button background. */
 fun contrastContentColor(background: Color): Color {
     return if (background.luminance() > 0.48f) Color(0xFF060B16) else Color.White
+}
+
+private class MorphBrushCache {
+    var left = Float.NaN
+    var top = Float.NaN
+    var width = Float.NaN
+    var height = Float.NaN
+    var bodyStopsRef: Array<Pair<Float, Color>>? = null
+    var sheenStopsRef: Array<Pair<Float, Color>>? = null
+    var borderColorsRef: List<Color>? = null
+    var bodyBrush: Brush? = null
+    var sheenBrush: Brush? = null
+    var borderBrush: Brush? = null
 }
 
 /**
@@ -113,15 +159,15 @@ fun LiquidGlassContainer(
     cardStyle: ExpandedCardStyle? = null,
     customNotchColorArgb: Long = 0xFF000000L,
     customRimColorArgb: Long = 0L,
-    glassOpacity: Float = 0.94f,
-    rimGlowIntensity: Float = 0.85f,
+    glassOpacity: Float = 0.76f,
+    rimGlowIntensity: Float = 0.78f,
     elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val targetRimAccent = if (customRimColorArgb != 0L) Color(customRimColorArgb) else accentColor
     val animatedAccent by animateColorAsState(
         targetValue = targetRimAccent,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 100),
         label = "accentAnim"
     )
 
@@ -136,7 +182,7 @@ fun LiquidGlassContainer(
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to topTint,
-                0.38f to midCore,
+                0.42f to midCore,
                 1.0f to bottomCore
             )
         )
@@ -151,10 +197,10 @@ fun LiquidGlassContainer(
     }
 
     val strokeWidth = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> 1.25.dp
+        ExpandedCardStyle.EDITORIAL_MONO -> 1.15.dp
         ExpandedCardStyle.MINIMAL_FLAT -> 0.85.dp
-        ExpandedCardStyle.NEON_STUDIO -> 1.5.dp
-        else -> 1.25.dp
+        ExpandedCardStyle.NEON_STUDIO -> 1.4.dp
+        else -> 1.1.dp
     }
 
     Box(
@@ -174,10 +220,10 @@ fun LiquidGlassContainer(
 }
 
 /**
- * 120fps Pure-GPU True Undistorted Liquid Glass Morph Container:
+ * 120fps Pure-GPU True Undistorted Silky Liquid Glass Morph Container:
  * - Morphs width, height, and corner radius cleanly on GPU with ZERO border squashing and ZERO recomposition!
+ * - Uses direct hardware drawRoundRect + steady-state Brush caching (0 allocations/frame when open)!
  * - Anchors emergence/retraction horizontally to RIGHT, CENTER, or LEFT camera position!
- * - Renders a silky dual-band prismatic liquid shimmer wave on open & close!
  */
 @Composable
 fun LiquidMorphContainer(
@@ -196,8 +242,8 @@ fun LiquidMorphContainer(
     cardStyle: ExpandedCardStyle? = null,
     customNotchColorArgb: Long = 0xFF000000L,
     customRimColorArgb: Long = 0L,
-    glassOpacity: Float = 0.94f,
-    rimGlowIntensity: Float = 0.85f,
+    glassOpacity: Float = 0.76f,
+    rimGlowIntensity: Float = 0.78f,
     fadeShellAtZero: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
@@ -205,7 +251,7 @@ fun LiquidMorphContainer(
     val targetRimAccent = if (customRimColorArgb != 0L) Color(customRimColorArgb) else accentColor
     val animatedAccent by animateColorAsState(
         targetValue = targetRimAccent,
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 100),
         label = "morphAccent"
     )
     val baseUserColor = remember(customNotchColorArgb) {
@@ -221,39 +267,39 @@ fun LiquidMorphContainer(
         computeBorderColors(glassStyle, glow, animatedAccent, customRimColorArgb, cardStyle)
     }
     val isLightBase = remember(baseUserColor) { baseUserColor.luminance() > 0.55f }
-    val isPitchBlack = baseUserColor == Color.Black &&
-        (cardStyle == ExpandedCardStyle.EDITORIAL_MONO ||
-            cardStyle == ExpandedCardStyle.MINIMAL_FLAT ||
-            glassStyle == GlassStyle.OBSIDIAN_DARK ||
-            glassStyle == GlassStyle.DYNAMIC_AUTO)
-    val topSheenAlpha = remember(glassStyle, cardStyle, isLightBase, isPitchBlack) {
+    val isFlatOpaque = (cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT) && clampedAlpha >= 0.96f
+    val topSheenAlpha = remember(glassStyle, cardStyle, isLightBase, isFlatOpaque) {
         when {
-            isPitchBlack || cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> 0f
-            glassStyle == GlassStyle.CRYSTAL_FROST -> 0.36f
-            glassStyle == GlassStyle.OBSIDIAN_DARK -> 0f
-            else -> if (isLightBase) 0.34f else 0.14f
+            isFlatOpaque -> 0f
+            cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> 0.08f
+            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> 0.11f
+            glassStyle == GlassStyle.CRYSTAL_FROST -> 0.30f
+            glassStyle == GlassStyle.OBSIDIAN_DARK -> if (isLightBase) 0.28f else 0.17f
+            else -> if (isLightBase) 0.30f else 0.18f
         }
     }
-    val bottomSheenBase = remember(glassStyle, cardStyle, glow, animatedAccent, isPitchBlack) {
+    val bottomSheenBase = remember(glassStyle, cardStyle, glow, animatedAccent, isFlatOpaque) {
         when {
-            isPitchBlack || cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.Transparent
-            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.Transparent
-            glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.22f * glow)
-            glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.24f * glow)
-            animatedAccent == Color.White -> Color.White.copy(alpha = 0.05f * glow)
-            else -> animatedAccent.copy(alpha = 0.13f * glow)
+            isFlatOpaque -> Color.Transparent
+            cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.03f * glow)
+            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.045f * glow)
+            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = 0.055f * glow)
+            glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.18f * glow)
+            glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.20f * glow)
+            animatedAccent == Color.White -> Color.White.copy(alpha = 0.055f * glow)
+            else -> animatedAccent.copy(alpha = 0.10f * glow)
         }
     }
     val steadyBodyStops = remember(topTint, midCore, bottomCore) {
-        arrayOf(0.0f to topTint, 0.38f to midCore, 1.0f to bottomCore)
+        arrayOf(0.0f to topTint, 0.42f to midCore, 1.0f to bottomCore)
     }
     val steadySheenStops = remember(topSheenAlpha, glow, bottomSheenBase) {
-        val g = glow.coerceAtLeast(0.25f)
-        val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.04f * g
+        val g = glow.coerceAtLeast(0.32f)
+        val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.045f * g
         arrayOf(
             0.0f to Color.White.copy(alpha = topSheenAlpha * g),
-            0.24f to Color.White.copy(alpha = midAlpha),
-            0.58f to Color.Transparent,
+            0.18f to Color.White.copy(alpha = midAlpha),
+            0.52f to Color.Transparent,
             1.0f to bottomSheenBase
         )
     }
@@ -265,12 +311,13 @@ fun LiquidMorphContainer(
             cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.Transparent
             glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7)
             glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD)
-            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White
+            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color(0xFFE2E8F0)
             else -> animatedAccent
         }
     }
 
     val clipPathObj = remember { Path() }
+    val brushCache = remember { MorphBrushCache() }
 
     Box(
         modifier = modifier.drawWithContent {
@@ -292,9 +339,6 @@ fun LiquidMorphContainer(
             val endR = endCornerDp.toPx().coerceAtMost(minOf(endW, endH) * 0.5f)
             val curR = (startR + (endR - startR) * rawP).coerceAtMost(minOf(curW, curH) * 0.5f)
 
-            // Precision horizontal origin:
-            // - Compact pill emerges/retracts directly out of & back into the physical camera lens!
-            // - Expanded card glides cleanly from the compact pill's exact position to centered card & back!
             val left = if (anchorTop) {
                 val curCenterX = size.width * 0.5f + startOffsetXDp.toPx() * (1f - rawP)
                 (curCenterX - curW * 0.5f).coerceIn(padX, (size.width - padX - curW).coerceAtLeast(padX))
@@ -311,129 +355,174 @@ fun LiquidMorphContainer(
             }
             val top = if (anchorTop) padY else (size.height - curH) * 0.5f
 
-            // Keep shell crisp quickly while still anchored at camera circle so steady-state stops hit by Frame 2!
             val shellAlpha = if (fadeShellAtZero) (rawP * 9f).coerceIn(0f, 1f) else 1f
-            val rect = Rect(left, top, left + curW, top + curH)
-            val rr = RoundRect(rect, CornerRadius(curR, curR))
+            val corner = CornerRadius(curR, curR)
+            val topLeft = Offset(left, top)
+            val rectSize = Size(curW, curH)
 
-            clipPathObj.reset()
-            clipPathObj.addRoundRect(rr)
+            // 0. Subtle dark outer separation hairline so translucent glass stays razor-crisp on pure white apps!
+            val outerEdgePx = 0.65.dp.toPx()
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.28f * shellAlpha),
+                topLeft = Offset(left - outerEdgePx * 0.5f, top - outerEdgePx * 0.5f),
+                size = Size(curW + outerEdgePx, curH + outerEdgePx),
+                cornerRadius = CornerRadius(curR + outerEdgePx * 0.5f, curR + outerEdgePx * 0.5f),
+                style = Stroke(width = outerEdgePx)
+            )
 
-            // Subtle luminous outer aura halo when glass opens/closes (respects glow == 0 -> completely off!)
+            // Subtle luminous outer aura halo on glass open/close
             val shimmer = shimmerProvider()
             val auraAlpha = if (glow <= 0.01f) {
                 0f
             } else if (shimmer > -0.35f && shimmer < 1.45f) {
                 val peak = 1f - kotlin.math.abs(shimmer - 0.55f).coerceIn(0f, 0.9f) / 0.9f
-                (0.28f * glow * peak * shellAlpha).coerceIn(0f, 0.32f)
+                (0.22f * glow * peak * shellAlpha).coerceIn(0f, 0.26f)
             } else {
-                val baseAura = if (glassStyle == GlassStyle.AURORA_NEON) 0.18f else 0.08f
-                (baseAura * glow * shellAlpha).coerceIn(0f, 0.22f)
+                val baseAura = if (glassStyle == GlassStyle.AURORA_NEON) 0.14f else 0.055f
+                (baseAura * glow * shellAlpha).coerceIn(0f, 0.18f)
             }
             if (auraAlpha > 0.01f) {
+                val haloPadX = 1.6.dp.toPx()
+                val haloPadY = 1.2.dp.toPx()
                 drawRoundRect(
                     color = auraColor.copy(alpha = auraAlpha),
-                    topLeft = Offset(left - 2.dp.toPx(), top - 1.5.dp.toPx()),
-                    size = Size(curW + 4.dp.toPx(), curH + 3.dp.toPx()),
-                    cornerRadius = CornerRadius(curR + 2.dp.toPx(), curR + 2.dp.toPx()),
-                    style = Stroke(width = 3.dp.toPx())
+                    topLeft = Offset(left - haloPadX, top - haloPadY),
+                    size = Size(curW + haloPadX * 2f, curH + haloPadY * 2f),
+                    cornerRadius = CornerRadius(curR + haloPadX, curR + haloPadX),
+                    style = Stroke(width = 2.2.dp.toPx())
                 )
             }
 
             val isSteadyAlpha = shellAlpha >= 0.995f
-            clipPath(clipPathObj) {
-                // 1. Deep custom-colored glass body (zero stop-array allocation in steady state!)
-                val bodyStops = if (isSteadyAlpha) {
-                    steadyBodyStops
-                } else {
-                    arrayOf(
+            val bodyBrush: Brush
+            val sheenBrush: Brush
+            val rimBrush: Brush
+            if (isSteadyAlpha) {
+                val geomSame = brushCache.left == left &&
+                    brushCache.top == top &&
+                    brushCache.width == curW &&
+                    brushCache.height == curH
+                if (!geomSame || brushCache.bodyStopsRef !== steadyBodyStops || brushCache.bodyBrush == null) {
+                    brushCache.bodyBrush = Brush.verticalGradient(
+                        colorStops = steadyBodyStops,
+                        startY = top,
+                        endY = top + curH
+                    )
+                    brushCache.bodyStopsRef = steadyBodyStops
+                }
+                if (!geomSame || brushCache.sheenStopsRef !== steadySheenStops || brushCache.sheenBrush == null) {
+                    brushCache.sheenBrush = Brush.verticalGradient(
+                        colorStops = steadySheenStops,
+                        startY = top,
+                        endY = top + curH
+                    )
+                    brushCache.sheenStopsRef = steadySheenStops
+                }
+                if (!geomSame || brushCache.borderColorsRef !== borderColors || brushCache.borderBrush == null) {
+                    brushCache.borderBrush = Brush.linearGradient(
+                        colors = borderColors,
+                        start = topLeft,
+                        end = Offset(left + curW, top + curH)
+                    )
+                    brushCache.borderColorsRef = borderColors
+                }
+                brushCache.left = left
+                brushCache.top = top
+                brushCache.width = curW
+                brushCache.height = curH
+                bodyBrush = brushCache.bodyBrush!!
+                sheenBrush = brushCache.sheenBrush!!
+                rimBrush = brushCache.borderBrush!!
+            } else {
+                bodyBrush = Brush.verticalGradient(
+                    colorStops = arrayOf(
                         0.0f to topTint.copy(alpha = topTint.alpha * shellAlpha),
-                        0.38f to midCore.copy(alpha = midCore.alpha * shellAlpha),
+                        0.42f to midCore.copy(alpha = midCore.alpha * shellAlpha),
                         1.0f to bottomCore.copy(alpha = bottomCore.alpha * shellAlpha)
-                    )
-                }
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = bodyStops,
-                        startY = top,
-                        endY = top + curH
                     ),
-                    topLeft = Offset(left, top),
-                    size = Size(curW, curH)
+                    startY = top,
+                    endY = top + curH
                 )
-
-                // 2. Top curved specular liquid glass sheen + style-accurate bottom bounce
-                val sheenStops = if (isSteadyAlpha) {
-                    steadySheenStops
-                } else {
-                    val g = glow.coerceAtLeast(0.25f)
-                    val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.04f * g * shellAlpha
-                    arrayOf(
+                val g = glow.coerceAtLeast(0.32f)
+                val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.045f * g * shellAlpha
+                sheenBrush = Brush.verticalGradient(
+                    colorStops = arrayOf(
                         0.0f to Color.White.copy(alpha = topSheenAlpha * g * shellAlpha),
-                        0.24f to Color.White.copy(alpha = midAlpha),
-                        0.58f to Color.Transparent,
+                        0.18f to Color.White.copy(alpha = midAlpha),
+                        0.52f to Color.Transparent,
                         1.0f to bottomSheenBase.copy(alpha = bottomSheenBase.alpha * shellAlpha)
-                    )
-                }
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = sheenStops,
-                        startY = top,
-                        endY = top + curH
                     ),
-                    topLeft = Offset(left, top),
-                    size = Size(curW, curH)
+                    startY = top,
+                    endY = top + curH
                 )
+                rimBrush = Brush.linearGradient(
+                    colors = borderColors.map { it.copy(alpha = it.alpha * shellAlpha) },
+                    start = topLeft,
+                    end = Offset(left + curW, top + curH)
+                )
+            }
 
-                // 3. Draw inner UI cleanly clipped inside the morphing Liquid Glass boundary
+            // 1. Hardware-AA smoked translucent glass body (zero path-clip overhead!)
+            drawRoundRect(
+                brush = bodyBrush,
+                topLeft = topLeft,
+                size = rectSize,
+                cornerRadius = corner
+            )
+
+            // 2. Silky curved top specular liquid glass sheen + bottom bounce
+            if (!isFlatOpaque) {
+                drawRoundRect(
+                    brush = sheenBrush,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = corner
+                )
+            }
+
+            // 3. Draw inner UI cleanly clipped inside the morphing Liquid Glass boundary
+            clipPathObj.reset()
+            clipPathObj.addRoundRect(RoundRect(Rect(left, top, left + curW, top + curH), corner))
+            clipPath(clipPathObj) {
                 this@drawWithContent.drawContent()
 
-                // 4. Prismatic diagonal liquid glass light-wave sweep on glass styles (skip on crisp Editorial/Minimal!)
+                // 4. Prismatic diagonal liquid glass light-wave sweep on open/close
                 if (cardStyle != ExpandedCardStyle.EDITORIAL_MONO &&
                     cardStyle != ExpandedCardStyle.MINIMAL_FLAT &&
                     shimmer > -0.38f &&
                     shimmer < 1.48f
                 ) {
-                    val sweepW = curW * 0.46f
+                    val sweepW = curW * 0.44f
                     val sweepStart = left + curW * shimmer - sweepW * 0.5f
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.22f * glow.coerceAtLeast(0.25f) * shellAlpha),
-                                auraColor.copy(alpha = 0.20f * glow * shellAlpha),
+                                Color.White.copy(alpha = 0.19f * glow.coerceAtLeast(0.25f) * shellAlpha),
+                                auraColor.copy(alpha = 0.16f * glow * shellAlpha),
                                 Color.Transparent
                             ),
                             start = Offset(sweepStart, top),
                             end = Offset(sweepStart + sweepW, top + curH)
                         ),
-                        topLeft = Offset(left, top),
-                        size = Size(curW, curH)
+                        topLeft = topLeft,
+                        size = rectSize
                     )
                 }
             }
 
-            // 5. Razor-crisp undistorted Liquid Glass / Editorial rim border (respects glow == 0% in every style!)
+            // 5. Razor-crisp optical glass catchlight rim bevel
             if (glow > 0.01f) {
                 val strokeDp = when (cardStyle) {
                     ExpandedCardStyle.MINIMAL_FLAT -> 0.85.dp
-                    ExpandedCardStyle.NEON_STUDIO -> 1.5.dp
-                    else -> 1.25.dp
-                }
-                val effBorderColors = if (isSteadyAlpha) {
-                    borderColors
-                } else {
-                    borderColors.map { it.copy(alpha = it.alpha * shellAlpha) }
+                    ExpandedCardStyle.NEON_STUDIO -> 1.4.dp
+                    else -> 1.1.dp
                 }
                 drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = effBorderColors,
-                        start = Offset(left, top),
-                        end = Offset(left + curW, top + curH)
-                    ),
-                    topLeft = Offset(left, top),
-                    size = Size(curW, curH),
-                    cornerRadius = CornerRadius(curR, curR),
+                    brush = rimBrush,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = corner,
                     style = Stroke(width = strokeDp.toPx())
                 )
             }
@@ -449,39 +538,45 @@ private fun computeGlassStops(
     clampedAlpha: Float,
     cardStyle: ExpandedCardStyle? = null
 ): Triple<Color, Color, Color> {
-    if (cardStyle == ExpandedCardStyle.EDITORIAL_MONO) {
-        val solidAlpha = if (clampedAlpha >= 0.90f) 1.0f else clampedAlpha
-        val c = baseUserColor.copy(alpha = solidAlpha)
-        return Triple(c, c, c)
-    }
-    if (cardStyle == ExpandedCardStyle.MINIMAL_FLAT) {
-        val solidAlpha = if (clampedAlpha >= 0.90f) 1.0f else clampedAlpha
-        val c = baseUserColor.copy(alpha = solidAlpha)
-        return Triple(c, c, c)
+    val isLight = baseUserColor.luminance() > 0.55f
+    if (cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT) {
+        val topTint = if (isLight) {
+            lerp(baseUserColor, Color.White, 0.16f).copy(alpha = (clampedAlpha * 0.96f).coerceIn(0.32f, 1.0f))
+        } else {
+            lerp(baseUserColor, Color(0xFF1F2735), 0.12f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.32f, 1.0f))
+        }
+        val midCore = baseUserColor.copy(alpha = clampedAlpha)
+        val bottomCore = baseUserColor.copy(alpha = (clampedAlpha * 1.03f).coerceAtMost(1.0f))
+        return Triple(topTint, midCore, bottomCore)
     }
     return when (glassStyle) {
         GlassStyle.CRYSTAL_FROST -> {
-            val frostAlpha = (clampedAlpha * 0.74f).coerceIn(0.30f, 0.84f)
-            val topTint = lerp(baseUserColor, Color(0xFFE0F2FE), 0.34f).copy(alpha = (frostAlpha + 0.08f).coerceAtMost(0.92f))
-            val midCore = lerp(baseUserColor, Color(0xFFBAE6FD), 0.22f).copy(alpha = frostAlpha)
-            val bottomCore = lerp(baseUserColor, Color(0xFF0F172A), 0.16f).copy(alpha = (frostAlpha + 0.06f).coerceAtMost(0.90f))
+            val frostAlpha = (clampedAlpha * 0.82f).coerceIn(0.32f, 0.88f)
+            val topTint = lerp(baseUserColor, Color(0xFFE0F2FE), 0.30f).copy(alpha = (frostAlpha + 0.05f).coerceAtMost(0.92f))
+            val midCore = lerp(baseUserColor, Color(0xFFBAE6FD), 0.18f).copy(alpha = frostAlpha)
+            val bottomCore = lerp(baseUserColor, Color(0xFF0F172A), 0.18f).copy(alpha = (frostAlpha + 0.07f).coerceAtMost(0.92f))
             Triple(topTint, midCore, bottomCore)
         }
         GlassStyle.AURORA_NEON -> {
-            val topTint = lerp(baseUserColor, Color(0xFF312E81), 0.36f).copy(alpha = clampedAlpha)
-            val midCore = lerp(baseUserColor, Color(0xFF1E1B4B), 0.24f).copy(alpha = (clampedAlpha + 0.04f).coerceAtMost(0.99f))
-            val bottomCore = lerp(baseUserColor, Color(0xFF4C1D95), 0.28f).copy(alpha = clampedAlpha)
+            val topTint = lerp(baseUserColor, Color(0xFF312E81), 0.34f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.32f, 0.96f))
+            val midCore = lerp(baseUserColor, Color(0xFF1E1B4B), 0.24f).copy(alpha = clampedAlpha)
+            val bottomCore = lerp(baseUserColor, Color(0xFF3B0764), 0.26f).copy(alpha = (clampedAlpha * 1.04f).coerceAtMost(0.98f))
             Triple(topTint, midCore, bottomCore)
         }
-        GlassStyle.OBSIDIAN_DARK -> {
-            val solidAlpha = if (clampedAlpha >= 0.90f) 1.0f else clampedAlpha
-            val c = baseUserColor.copy(alpha = solidAlpha)
-            Triple(c, c, c)
-        }
+        GlassStyle.OBSIDIAN_DARK,
         GlassStyle.DYNAMIC_AUTO -> {
-            val solidAlpha = if (clampedAlpha >= 0.90f) 1.0f else clampedAlpha
-            val c = baseUserColor.copy(alpha = solidAlpha)
-            Triple(c, c, c)
+            // Silky Smoked Optical Glass: velvety translucent depth with crisp dark core for ultra-clear text
+            if (isLight) {
+                val topTint = lerp(baseUserColor, Color.White, 0.28f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.32f, 0.98f))
+                val midCore = baseUserColor.copy(alpha = clampedAlpha)
+                val bottomCore = lerp(baseUserColor, Color(0xFFE2E8F0), 0.14f).copy(alpha = (clampedAlpha * 1.04f).coerceAtMost(0.98f))
+                Triple(topTint, midCore, bottomCore)
+            } else {
+                val topTint = lerp(baseUserColor, Color(0xFF2B3445), 0.18f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.32f, 0.98f))
+                val midCore = lerp(baseUserColor, Color(0xFF101520), 0.15f).copy(alpha = clampedAlpha)
+                val bottomCore = lerp(baseUserColor, Color(0xFF05070C), 0.10f).copy(alpha = (clampedAlpha * 1.05f).coerceAtMost(0.98f))
+                Triple(topTint, midCore, bottomCore)
+            }
         }
     }
 }
@@ -493,38 +588,31 @@ private fun computeSpecularBrush(
     baseUserColor: Color,
     cardStyle: ExpandedCardStyle? = null
 ): Brush {
-    if (cardStyle == ExpandedCardStyle.EDITORIAL_MONO ||
-        cardStyle == ExpandedCardStyle.MINIMAL_FLAT ||
-        glassStyle == GlassStyle.OBSIDIAN_DARK ||
-        (baseUserColor == Color.Black && glassStyle == GlassStyle.DYNAMIC_AUTO)
-    ) {
-        return Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Transparent,
-                1.0f to Color.Transparent
-            )
-        )
-    }
     val isLightBg = baseUserColor.luminance() > 0.55f
     val isNeutralGlass = animatedAccent == Color.White
-    val topHighlight = when (glassStyle) {
-        GlassStyle.CRYSTAL_FROST -> Color.White.copy(alpha = 0.38f * glow.coerceAtLeast(0.30f))
-        GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = (if (isLightBg) 0.30f else 0.14f) * glow.coerceAtLeast(0.25f))
-        else -> Color.White.copy(alpha = (if (isLightBg) 0.35f else 0.18f) * glow.coerceAtLeast(0.25f))
+    val g = glow.coerceAtLeast(0.32f)
+    val topHighlight = when {
+        cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.08f * g)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.11f * g)
+        glassStyle == GlassStyle.CRYSTAL_FROST -> Color.White.copy(alpha = 0.30f * g)
+        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = (if (isLightBg) 0.28f else 0.17f) * g)
+        else -> Color.White.copy(alpha = (if (isLightBg) 0.30f else 0.18f) * g)
     }
     val bottomTint = when {
-        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.22f * glow.coerceAtLeast(0.5f))
-        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = 0.04f * glow)
-        glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.22f * glow)
-        glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.24f * glow)
-        isNeutralGlass -> Color.White.copy(alpha = 0.04f * glow)
-        else -> animatedAccent.copy(alpha = 0.14f * glow)
+        cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.03f * glow)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.045f * glow)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.20f * glow.coerceAtLeast(0.5f))
+        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = 0.055f * glow)
+        glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.18f * glow)
+        glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.20f * glow)
+        isNeutralGlass -> Color.White.copy(alpha = 0.055f * glow)
+        else -> animatedAccent.copy(alpha = 0.10f * glow)
     }
     return Brush.verticalGradient(
         colorStops = arrayOf(
             0.0f to topHighlight,
-            0.22f to Color.White.copy(alpha = 0.03f * glow.coerceAtLeast(0.25f)),
-            0.55f to Color.Transparent,
+            0.18f to Color.White.copy(alpha = 0.045f * g),
+            0.52f to Color.Transparent,
             1.0f to bottomTint
         )
     )
@@ -538,7 +626,6 @@ private fun computeBorderColors(
     cardStyle: ExpandedCardStyle? = null
 ): List<Color> {
     if (customRimColorArgb != 0L) {
-        // Uniform full-perimeter coloring without any washed-out middle stop
         val uniformRim = animatedAccent.copy(alpha = (0.96f * glow).coerceIn(0f, 1f))
         return listOf(uniformRim, uniformRim, uniformRim)
     }
@@ -550,23 +637,23 @@ private fun computeBorderColors(
                 else -> Color(0xFFE8E5DE)
             }
             return listOf(
-                baseRim.copy(alpha = 0.92f * glow),
-                baseRim.copy(alpha = 0.68f * glow),
-                baseRim.copy(alpha = 0.88f * glow)
+                baseRim.copy(alpha = 0.85f * glow),
+                baseRim.copy(alpha = 0.42f * glow),
+                baseRim.copy(alpha = 0.72f * glow)
             )
         }
         ExpandedCardStyle.MINIMAL_FLAT -> {
             return listOf(
-                Color.White.copy(alpha = 0.24f * glow),
+                Color.White.copy(alpha = 0.28f * glow),
                 Color.White.copy(alpha = 0.14f * glow),
                 Color.White.copy(alpha = 0.24f * glow)
             )
         }
         ExpandedCardStyle.NEON_STUDIO -> {
             return listOf(
-                Color(0xFF60A5FA).copy(alpha = 0.98f * glow),
-                Color(0xFF818CF8).copy(alpha = 0.88f * glow),
-                Color(0xFF38BDF8).copy(alpha = 0.94f * glow)
+                Color(0xFF60A5FA).copy(alpha = 0.96f * glow),
+                Color(0xFF818CF8).copy(alpha = 0.84f * glow),
+                Color(0xFF38BDF8).copy(alpha = 0.92f * glow)
             )
         }
         else -> Unit
@@ -574,30 +661,30 @@ private fun computeBorderColors(
     return when (glassStyle) {
         GlassStyle.AURORA_NEON -> listOf(
             Color(0xFF38BDF8).copy(alpha = 0.94f * glow),
-            Color(0xFFA855F7).copy(alpha = 0.82f * glow),
+            Color(0xFFA855F7).copy(alpha = 0.80f * glow),
             Color(0xFFEC4899).copy(alpha = 0.86f * glow)
         )
         GlassStyle.CRYSTAL_FROST -> listOf(
-            Color.White.copy(alpha = 0.92f * glow),
-            Color(0xFFBAE6FD).copy(alpha = 0.58f * glow),
-            Color.White.copy(alpha = 0.78f * glow)
+            Color.White.copy(alpha = 0.90f * glow),
+            Color(0xFFBAE6FD).copy(alpha = 0.54f * glow),
+            Color.White.copy(alpha = 0.76f * glow)
         )
         GlassStyle.OBSIDIAN_DARK -> listOf(
-            Color.White.copy(alpha = 0.42f * glow),
-            Color.White.copy(alpha = 0.12f * glow),
-            Color.White.copy(alpha = 0.26f * glow)
+            Color.White.copy(alpha = 0.50f * glow),
+            Color.White.copy(alpha = 0.16f * glow),
+            Color.White.copy(alpha = 0.34f * glow)
         )
         GlassStyle.DYNAMIC_AUTO -> if (animatedAccent == Color.White) {
             listOf(
-                Color.White.copy(alpha = 0.48f * glow),
-                Color.White.copy(alpha = 0.15f * glow),
-                Color.White.copy(alpha = 0.30f * glow)
+                Color.White.copy(alpha = 0.52f * glow),
+                Color.White.copy(alpha = 0.18f * glow),
+                Color.White.copy(alpha = 0.36f * glow)
             )
         } else {
             listOf(
-                animatedAccent.copy(alpha = 0.86f * glow),
-                Color.White.copy(alpha = 0.44f * glow),
-                animatedAccent.copy(alpha = 0.78f * glow)
+                animatedAccent.copy(alpha = 0.82f * glow),
+                Color.White.copy(alpha = 0.42f * glow),
+                animatedAccent.copy(alpha = 0.72f * glow)
             )
         }
     }
@@ -689,36 +776,48 @@ fun AudioVisualizerBars(
     }
 
     val transition = rememberInfiniteTransition(label = "wave")
-    val phase = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(920, easing = LinearEasing), RepeatMode.Restart),
-        label = "wavePhase"
-    )
-    val p1 = transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(460, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b1"
-    )
-    val p2 = transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.2f,
-        animationSpec = infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b2"
-    )
-    val p3 = transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b3"
-    )
-    val p4 = transition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 0.28f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b4"
-    )
+    val usesPhase = waveStyle == MusicWaveStyle.FLUID_WAVE || waveStyle == MusicWaveStyle.RING_PULSE
+    val phase = if (usesPhase) {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(920, easing = LinearEasing), RepeatMode.Restart),
+            label = "wavePhase"
+        )
+    } else null
+    val p1 = if (!usesPhase) {
+        transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(460, easing = LinearEasing), RepeatMode.Reverse),
+            label = "b1"
+        )
+    } else null
+    val p2 = if (!usesPhase) {
+        transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.2f,
+            animationSpec = infiniteRepeatable(tween(380, easing = LinearEasing), RepeatMode.Reverse),
+            label = "b2"
+        )
+    } else null
+    val p3 = if (!usesPhase) {
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
+            label = "b3"
+        )
+    } else null
+    val p4 = if (!usesPhase) {
+        transition.animateFloat(
+            initialValue = 0.8f,
+            targetValue = 0.28f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+            label = "b4"
+        )
+    } else null
+    val reusableWavePath = remember { Path() }
 
     // Reading animated states INSIDE Canvas draw lambda skips Composition & Layout phases completely!
     Canvas(
@@ -731,7 +830,7 @@ fun AudioVisualizerBars(
                 val barW = 2.6.dp.toPx()
                 val gap = 2.5.dp.toPx()
                 val radius = CornerRadius(barW * 0.5f, barW * 0.5f)
-                val vals = floatArrayOf(p1.value, p2.value, p3.value, p4.value)
+                val vals = floatArrayOf(p1!!.value, p2!!.value, p3!!.value, p4!!.value)
                 vals.forEachIndexed { idx, v ->
                     val h = size.height * v.coerceIn(0.2f, 1f)
                     drawRoundRect(color, Offset((barW + gap) * idx, (size.height - h) * 0.5f), Size(barW, h), radius)
@@ -741,8 +840,8 @@ fun AudioVisualizerBars(
                 val barW = 1.5.dp.toPx()
                 val gap = 2.6.dp.toPx()
                 val radius = CornerRadius(barW * 0.5f, barW * 0.5f)
-                val mid = (p1.value + p3.value) * 0.5f
-                val vals = floatArrayOf(p1.value, p2.value, p3.value, p4.value, mid)
+                val mid = (p1!!.value + p3!!.value) * 0.5f
+                val vals = floatArrayOf(p1.value, p2!!.value, p3.value, p4!!.value, mid)
                 vals.forEachIndexed { idx, v ->
                     val h = size.height * v.coerceIn(0.18f, 1f)
                     drawRoundRect(color, Offset((barW + gap) * idx, (size.height - h) * 0.5f), Size(barW, h), radius)
@@ -753,16 +852,17 @@ fun AudioVisualizerBars(
                 val amp = size.height * 0.36f
                 val steps = 16
                 val dx = size.width / steps
-                val topPath = Path()
+                val ph = phase!!.value
+                reusableWavePath.reset()
                 for (i in 0..steps) {
                     val x = dx * i
                     val t = i.toFloat() / steps
                     val env = sin(t * PI).toFloat()
-                    val y = midY - sin(phase.value + t * 2.2f * PI.toFloat()) * amp * env
-                    if (i == 0) topPath.moveTo(x, y) else topPath.lineTo(x, y)
+                    val y = midY - sin(ph + t * 2.2f * PI.toFloat()) * amp * env
+                    if (i == 0) reusableWavePath.moveTo(x, y) else reusableWavePath.lineTo(x, y)
                 }
                 drawPath(
-                    path = topPath,
+                    path = reusableWavePath,
                     color = color,
                     style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
                 )
@@ -772,7 +872,7 @@ fun AudioVisualizerBars(
                 val step = size.width / 4f
                 val midY = size.height * 0.5f
                 val maxSwing = (size.height * 0.34f).coerceAtLeast(1f)
-                val vals = floatArrayOf(p1.value, p2.value, p3.value, p4.value)
+                val vals = floatArrayOf(p1!!.value, p2!!.value, p3!!.value, p4!!.value)
                 vals.forEachIndexed { idx, v ->
                     val offsetY = (v - 0.55f) * maxSwing * 1.8f
                     drawCircle(
@@ -785,7 +885,7 @@ fun AudioVisualizerBars(
             MusicWaveStyle.RING_PULSE -> {
                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
                 val maxR = minOf(size.width, size.height) * 0.46f
-                val t = (phase.value / (2.0 * PI).toFloat()).coerceIn(0f, 1f)
+                val t = (phase!!.value / (2.0 * PI).toFloat()).coerceIn(0f, 1f)
                 drawCircle(color = color, radius = 2.0.dp.toPx(), center = center)
                 drawCircle(
                     color = color.copy(alpha = (1f - t) * 0.9f),
@@ -1026,13 +1126,18 @@ fun NotchMarqueeText(
     val fallbackRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dir = if (isRtlDirectionText(text, fallbackRtl)) LayoutDirection.Rtl else LayoutDirection.Ltr
     val marqueeEnabled = LocalNotchMarqueeEnabled.current
+    val readableStyle = if (style.shadow == null) {
+        style.copy(shadow = glassTextShadowFor(color))
+    } else {
+        style
+    }
     CompositionLocalProvider(LocalLayoutDirection provides dir) {
         Text(
             text = text,
             color = color,
             fontSize = fontSize,
             fontWeight = fontWeight,
-            style = style,
+            style = readableStyle,
             textAlign = textAlign,
             maxLines = 1,
             softWrap = false,

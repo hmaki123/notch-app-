@@ -136,6 +136,7 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         val ENABLE_SPLIT_ISLAND = booleanPreferencesKey("enable_split_island")
         val BANK_SAFE_MODE = booleanPreferencesKey("bank_safe_mode")
         val MIGRATED_CAMERA_MORPH_V2 = booleanPreferencesKey("migrated_camera_morph_v2")
+        val MIGRATED_SILKY_GLASS_ROCKET_V3 = booleanPreferencesKey("migrated_silky_glass_rocket_v3")
     }
 
     override val settingsFlow: Flow<NotchSettings> = context.settingsDataStore.data
@@ -150,6 +151,18 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
                 prefs[Keys.CAMERA_POSITION] = CameraPosition.CENTER.name
                 prefs[Keys.INVISIBLE_TOUCH_ZONE] = true
                 prefs[Keys.MIGRATED_CAMERA_MORPH_V2] = true
+            }
+            if (prefs[Keys.MIGRATED_SILKY_GLASS_ROCKET_V3] != true) {
+                prefs[Keys.GLASS_OPACITY] = 0.76f
+                prefs[Keys.IDLE_OPACITY] = -1f
+                prefs[Keys.NOTIF_OPACITY] = -1f
+                prefs[Keys.MUSIC_OPACITY] = -1f
+                prefs[Keys.EXPANDED_CARD_OPACITY] = -1f
+                prefs[Keys.RIM_GLOW_INTENSITY] = 0.78f
+                prefs[Keys.GLASS_STYLE] = GlassStyle.OBSIDIAN_DARK.name
+                prefs[Keys.EXPANDED_CARD_STYLE] = ExpandedCardStyle.LIQUID_GLASS.name
+                prefs[Keys.ANIMATION_SPEED_PRESET] = AnimationSpeedPreset.BULLET.name
+                prefs[Keys.MIGRATED_SILKY_GLASS_ROCKET_V3] = true
             }
         }
     }

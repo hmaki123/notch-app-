@@ -138,8 +138,30 @@ class IslandStateEngine(
             _settings.value = updated
             updated
         }
-        pruneDisabledActivities(next)
-        recomputeState()
+        val affectsActivitiesOrState = curSettings.masterEnabled != next.masterEnabled ||
+            curSettings.visibilityMode != next.visibilityMode ||
+            curSettings.hideInLandscape != next.hideInLandscape ||
+            curSettings.enableNotifications != next.enableNotifications ||
+            curSettings.blockedNotificationPackages != next.blockedNotificationPackages ||
+            curSettings.enableMusic != next.enableMusic ||
+            curSettings.enableCalls != next.enableCalls ||
+            curSettings.enableChargingPopup != next.enableChargingPopup ||
+            curSettings.enableBluetoothPopup != next.enableBluetoothPopup ||
+            curSettings.enableVolumePopup != next.enableVolumePopup ||
+            curSettings.enableRingerPopup != next.enableRingerPopup ||
+            curSettings.enableGestures != next.enableGestures ||
+            curSettings.enablePocket != next.enablePocket ||
+            curSettings.enableTimer != next.enableTimer ||
+            curSettings.enableDownloads != next.enableDownloads ||
+            curSettings.enableMapsNav != next.enableMapsNav ||
+            curSettings.enableNetSpeed != next.enableNetSpeed ||
+            curSettings.enableGamingMode != next.enableGamingMode ||
+            curSettings.gamingPackages != next.gamingPackages ||
+            curSettings.enableSplitIsland != next.enableSplitIsland
+        if (affectsActivitiesOrState) {
+            pruneDisabledActivities(next)
+            recomputeState()
+        }
         if (curSettings.autoHideSeconds != next.autoHideSeconds) {
             scheduleExpandedAutoCloseIfEligible()
         }
@@ -1028,22 +1050,51 @@ class IslandStateEngine(
         postCollapseHoldJob?.cancel()
         isHoldingPostCollapse = false
 
-        // Tapping the notch un-suppresses dismissed ongoing items so user can always reach them again
-        val topVisible = synchronized(lock) {
+        val cur = _snapshot.value
+        if (cur.isDeviceLocked || (cfg.hideInLandscape && cur.isLandscape && !cur.isCalibrationPreview)) {
+            recomputeState(forceNotExpanded = true)
+            return
+        }
+
+        // Single atomic snapshot emission (zero double-recomposition / zero double WindowManager IPC on tap!)
+        val (sorted, recentCopy) = synchronized(lock) {
             suppressedOngoingIds.clear()
-            activeMap.values.filter { it.id !in suppressedOngoingIds }.maxByOrNull { it.priority }
+            val visible = activeMap.values
+                .sortedByDescending { it.priority }
+                .toMutableList()
+            val pin = pinnedPrimaryId
+            if (pin != null) {
+                val idx = visible.indexOfFirst { it.id == pin }
+                if (idx > 0) {
+                    val pinned = visible.removeAt(idx)
+                    visible.add(0, pinned)
+                } else if (idx == -1) {
+                    pinnedPrimaryId = null
+                }
+            }
+            visible to recentNotifs.toList()
+        }
+
+        val primary = sorted.firstOrNull()
+        val secondary = if (cfg.enableSplitIsland && sorted.size >= 2 && !cur.isGamingModeActive) {
+            sorted[1]
+        } else {
+            null
         }
         val clearUnseenNow = resolvedPanel == ExpandedPanel.NOTIFICATIONS ||
-            (resolvedPanel == ExpandedPanel.ACTIVE_CONTENT && topVisible is IslandActivity.IncomingNotification)
+            (resolvedPanel == ExpandedPanel.ACTIVE_CONTENT && primary is IslandActivity.IncomingNotification)
 
-        _snapshot.update {
-            it.copy(
+        _snapshot.update { latest ->
+            val nextUnseen = if (recentCopy.isEmpty() || clearUnseenNow) false else latest.hasUnseenNotifications
+            latest.copy(
                 displayState = IslandDisplayState.EXPANDED,
+                primaryActivity = primary,
+                secondaryActivity = secondary,
+                recentNotifications = recentCopy,
                 expandedPanel = resolvedPanel,
-                hasUnseenNotifications = if (clearUnseenNow) false else it.hasUnseenNotifications
+                hasUnseenNotifications = nextUnseen
             )
         }
-        recomputeState(forceNotExpanded = false)
         scheduleExpandedAutoCloseIfEligible()
         if (resolvedPanel == ExpandedPanel.POCKET) {
             systemBridge?.requestClipboardCapture()
@@ -1072,29 +1123,67 @@ class IslandStateEngine(
         expandedAutoCloseJob?.cancel()
         expandedAutoCloseJob = null
         isExpandedInteractionBusy = false
-        val wasExpanded = _snapshot.value.displayState == IslandDisplayState.EXPANDED
-        _snapshot.update {
-            it.copy(
+        val cur = _snapshot.value
+        val wasExpanded = cur.displayState == IslandDisplayState.EXPANDED
+        val cfg = _settings.value
+
+        val (currentMusic, sorted, recentCopy) = synchronized(lock) {
+            val m = activeMap["music"] as? IslandActivity.MusicSession
+            val visible = activeMap.values
+                .filter { it.id !in suppressedOngoingIds }
+                .sortedByDescending { it.priority }
+                .toMutableList()
+            val pin = pinnedPrimaryId
+            if (pin != null) {
+                val idx = visible.indexOfFirst { it.id == pin }
+                if (idx > 0) {
+                    val pinned = visible.removeAt(idx)
+                    visible.add(0, pinned)
+                } else if (idx == -1) {
+                    pinnedPrimaryId = null
+                }
+            }
+            Triple(m, visible, recentNotifs.toList())
+        }
+
+        if (wasExpanded && sorted.isEmpty()) {
+            postCollapseHoldJob?.cancel()
+            isHoldingPostCollapse = false
+        }
+
+        val forceHidden = !cfg.masterEnabled ||
+            cur.isDeviceLocked ||
+            (cfg.hideInLandscape && cur.isLandscape && !cur.isCalibrationPreview)
+
+        val primary = if (forceHidden) null else sorted.firstOrNull()
+        val secondary = if (!forceHidden && cfg.enableSplitIsland && sorted.size >= 2 && !cur.isGamingModeActive) {
+            sorted[1]
+        } else {
+            null
+        }
+
+        // Single atomic snapshot emission on close!
+        _snapshot.update { latest ->
+            val nextState = when {
+                forceHidden -> IslandDisplayState.HIDDEN
+                latest.isCalibrationPreview -> IslandDisplayState.COMPACT
+                primary != null && secondary != null -> IslandDisplayState.SPLIT
+                primary != null -> IslandDisplayState.COMPACT
+                isHoldingPostCollapse -> IslandDisplayState.COMPACT
+                cfg.visibilityMode == VisibilityMode.ALWAYS_ON -> IslandDisplayState.COMPACT
+                else -> IslandDisplayState.HIDDEN
+            }
+            latest.copy(
+                displayState = nextState,
+                primaryActivity = primary,
+                secondaryActivity = secondary,
+                recentNotifications = recentCopy,
+                hasUnseenNotifications = if (recentCopy.isEmpty()) false else latest.hasUnseenNotifications,
                 isKeyboardInputActive = false,
                 expandedPanel = ExpandedPanel.ACTIVE_CONTENT
             )
         }
 
-        val (currentMusic, hasVisiblePrimary) = synchronized(lock) {
-            val m = activeMap["music"] as? IslandActivity.MusicSession
-            val visible = activeMap.values.any { it.id !in suppressedOngoingIds }
-            m to visible
-        }
-
-        if (wasExpanded && !hasVisiblePrimary) {
-            postCollapseHoldJob?.cancel()
-            isHoldingPostCollapse = false
-            recomputeState(forceNotExpanded = true)
-            return
-        }
-
-        recomputeState(forceNotExpanded = true)
-        val primary = _snapshot.value.primaryActivity
         if (primary != null && !primary.isOngoing) {
             scheduleTransientDismiss(primary.id, 3000L)
         }

@@ -1,6 +1,7 @@
 package com.falcon.notch.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -29,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 private val Context.pocketDataStore: DataStore<Preferences> by preferencesDataStore(name = "falcon_notch_pocket")
 
+@Immutable
 data class PocketItem(
     val id: Long,
     val text: String,

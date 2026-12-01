@@ -450,11 +450,12 @@ fun CompactPillContent(
             rightContent = {
                 Text(
                     text = clockText,
-                    color = idleTextFg.copy(alpha = 0.88f),
+                    color = idleTextFg.copy(alpha = 0.96f),
                     style = TextStyle(
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum"
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                        shadow = glassTextShadowFor(idleTextFg)
                     ),
                     maxLines = 1
                 )
@@ -481,7 +482,7 @@ fun CompactPillContent(
                         ) {
                             Box(modifier = Modifier.size(23.dp)) {
                                 if (activity.albumArt != null) {
-                                    val img = remember(activity.albumArt) { activity.albumArt.asImageBitmap() }
+                                    val img = rememberNotchImageBitmap(activity.albumArt)
                                     val artShape = when (settings.musicIconFrameStyle) {
                                         IconFrameStyle.FRAMELESS -> RoundedCornerShape(4.dp)
                                         IconFrameStyle.CIRCLE, IconFrameStyle.OUTLINE_GLOW, IconFrameStyle.CAPSULE -> CircleShape
@@ -519,7 +520,7 @@ fun CompactPillContent(
                                 }
                                 // Real running app icon mini-badge on bottom-right corner of album art!
                                 if (activity.appIcon != null && activity.appIcon != activity.albumArt) {
-                                    val badgeImg = remember(activity.appIcon) { activity.appIcon.asImageBitmap() }
+                                    val badgeImg = rememberNotchImageBitmap(activity.appIcon)
                                     Image(
                                         bitmap = badgeImg,
                                         contentDescription = null,
@@ -581,7 +582,7 @@ fun CompactPillContent(
             val primaryLeftIconBlock: @Composable () -> Unit = {
                 val mainBmp = activity.icon ?: activity.appIcon
                 if (mainBmp != null) {
-                    val img = remember(mainBmp) { mainBmp.asImageBitmap() }
+                    val img = rememberNotchImageBitmap(mainBmp)
                     val notifShape = when (settings.notifIconFrameStyle) {
                         IconFrameStyle.FRAMELESS -> RoundedCornerShape(4.dp)
                         IconFrameStyle.SQUIRCLE -> RoundedCornerShape(7.dp)
@@ -634,7 +635,7 @@ fun CompactPillContent(
                             ) {
                                 primaryLeftIconBlock()
                                 if (activity.hasContactAvatar && activity.appIcon != null) {
-                                    val badgeImg = remember(activity.appIcon) { activity.appIcon.asImageBitmap() }
+                                    val badgeImg = rememberNotchImageBitmap(activity.appIcon)
                                     Image(
                                         bitmap = badgeImg,
                                         contentDescription = null,
@@ -684,7 +685,7 @@ fun CompactPillContent(
                     },
                     rightContent = {
                         if (activity.hasContactAvatar && activity.appIcon != null) {
-                            val appImg = remember(activity.appIcon) { activity.appIcon.asImageBitmap() }
+                            val appImg = rememberNotchImageBitmap(activity.appIcon)
                             Image(
                                 bitmap = appImg,
                                 contentDescription = null,
@@ -715,7 +716,7 @@ fun CompactPillContent(
                         ) {
                             Box(modifier = Modifier.size(23.dp)) {
                                 if (activity.icon != null) {
-                                    val img = remember(activity.icon) { activity.icon.asImageBitmap() }
+                                    val img = rememberNotchImageBitmap(activity.icon)
                                     Image(
                                         bitmap = img,
                                         contentDescription = null,
@@ -742,7 +743,7 @@ fun CompactPillContent(
                                     }
                                 }
                                 if (activity.appIcon != null && activity.appIcon != activity.icon) {
-                                    val appImg = remember(activity.appIcon) { activity.appIcon.asImageBitmap() }
+                                    val appImg = rememberNotchImageBitmap(activity.appIcon)
                                     Image(
                                         bitmap = appImg,
                                         contentDescription = null,
@@ -883,7 +884,8 @@ fun CompactPillContent(
                         style = TextStyle(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            fontFeatureSettings = "tnum"
+                            fontFeatureSettings = "tnum",
+                            shadow = glassTextShadowFor(accent)
                         ),
                         maxLines = 1
                     )
@@ -910,7 +912,8 @@ fun CompactPillContent(
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
+                            fontFeatureSettings = "tnum",
+                            shadow = glassTextShadowFor(accent)
                         ),
                         maxLines = 1
                     )
@@ -958,7 +961,8 @@ fun CompactPillContent(
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
+                            fontFeatureSettings = "tnum",
+                            shadow = glassTextShadowFor(fgColor)
                         ),
                         maxLines = 1
                     )
@@ -993,7 +997,7 @@ fun SplitSecondaryBubbleContent(
 
     Box(contentAlignment = Alignment.Center) {
         if (activity is IslandActivity.MusicSession && activity.albumArt != null) {
-            val img = remember(activity.albumArt) { activity.albumArt.asImageBitmap() }
+            val img = rememberNotchImageBitmap(activity.albumArt)
             Image(
                 bitmap = img,
                 contentDescription = null,

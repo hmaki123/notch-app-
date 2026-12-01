@@ -186,19 +186,19 @@ fun FalconCompactOverlayRoot(
     val shimmerAnim = remember { Animatable(-0.5f) }
 
     val compactOpenMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 80
-        AnimationSpeedPreset.FAST -> 105
-        AnimationSpeedPreset.SMOOTH -> 145
+        AnimationSpeedPreset.BULLET -> 55
+        AnimationSpeedPreset.FAST -> 80
+        AnimationSpeedPreset.SMOOTH -> 120
     }
     val compactShimmerOpenMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 95
-        AnimationSpeedPreset.FAST -> 130
-        AnimationSpeedPreset.SMOOTH -> 185
+        AnimationSpeedPreset.BULLET -> 70
+        AnimationSpeedPreset.FAST -> 100
+        AnimationSpeedPreset.SMOOTH -> 150
     }
     val compactCloseMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 115
-        AnimationSpeedPreset.FAST -> 145
-        AnimationSpeedPreset.SMOOTH -> 190
+        AnimationSpeedPreset.BULLET -> 60
+        AnimationSpeedPreset.FAST -> 85
+        AnimationSpeedPreset.SMOOTH -> 125
     }
 
     LaunchedEffect(isHidden, isExpanded, isExpandedCovering) {
@@ -361,13 +361,13 @@ fun FalconCompactOverlayRoot(
         val splitBubbleBlock: @Composable () -> Unit = {
             AnimatedVisibility(
                 visible = isSplit && !isHidden && !snapshot.isCalibrationPreview,
-                enter = fadeIn(tween(200)) + scaleIn(
-                    initialScale = 0.55f,
-                    animationSpec = tween(240, easing = VelvetOpenEasing)
+                enter = fadeIn(tween(90)) + scaleIn(
+                    initialScale = 0.65f,
+                    animationSpec = tween(105, easing = VelvetOpenEasing)
                 ),
-                exit = fadeOut(tween(150)) + scaleOut(
-                    targetScale = 0.55f,
-                    animationSpec = tween(180, easing = VelvetCloseEasing)
+                exit = fadeOut(tween(70)) + scaleOut(
+                    targetScale = 0.65f,
+                    animationSpec = tween(85, easing = VelvetCloseEasing)
                 )
             ) {
                 val sec = snapshot.secondaryActivity
@@ -557,7 +557,7 @@ private fun CameraBellPendant(
     LaunchedEffect(Unit) {
         dropProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 85, easing = BulletBloomEasing)
+            animationSpec = tween(durationMillis = 60, easing = BulletBloomEasing)
         )
     }
     val transition = rememberInfiniteTransition(label = "bellPendant")
@@ -746,9 +746,9 @@ fun FalconExpandedOverlayRoot(
 
     val currentOpenedFromHidden = lastNonExpandedWasHidden || compactIsEmptyNow
     val rocketStartFrac = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> if (currentOpenedFromHidden) 0.72f else 0.76f
-        AnimationSpeedPreset.FAST -> if (currentOpenedFromHidden) 0.62f else 0.66f
-        AnimationSpeedPreset.SMOOTH -> if (currentOpenedFromHidden) 0.44f else 0.50f
+        AnimationSpeedPreset.BULLET -> if (currentOpenedFromHidden) 0.60f else 0.64f
+        AnimationSpeedPreset.FAST -> if (currentOpenedFromHidden) 0.50f else 0.56f
+        AnimationSpeedPreset.SMOOTH -> if (currentOpenedFromHidden) 0.38f else 0.44f
     }
 
     LaunchedEffect(isExpanded) {
@@ -769,15 +769,15 @@ fun FalconExpandedOverlayRoot(
             ) {
                 launch {
                     shimmerAnim.snapTo(-0.35f)
-                    shimmerAnim.animateTo(1.45f, tween(80, easing = FastOutSlowInEasing))
+                    shimmerAnim.animateTo(1.45f, tween(75, easing = FastOutSlowInEasing))
                 }
             } else {
                 shimmerAnim.snapTo(-0.5f)
             }
             val expandOpenMs = when (settings.animationSpeedPreset) {
-                AnimationSpeedPreset.BULLET -> 24
-                AnimationSpeedPreset.FAST -> 38
-                AnimationSpeedPreset.SMOOTH -> 68
+                AnimationSpeedPreset.BULLET -> 48
+                AnimationSpeedPreset.FAST -> 70
+                AnimationSpeedPreset.SMOOTH -> 105
             }
             expandAnim.animateTo(
                 targetValue = 1f,
@@ -791,8 +791,9 @@ fun FalconExpandedOverlayRoot(
             val returningToCompact = (liveSnap.displayState != IslandDisplayState.HIDDEN) || liveSnap.isGestureScrubbing
             closingToHidden = !returningToCompact
             onExpandedCloseStarted()
+            var finishedNotified = false
             try {
-                if (settings.animationSpeedPreset != AnimationSpeedPreset.BULLET &&
+                if (settings.animationSpeedPreset == AnimationSpeedPreset.SMOOTH &&
                     settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.EDITORIAL_MONO &&
                     settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.MINIMAL_FLAT
                 ) {
@@ -802,9 +803,9 @@ fun FalconExpandedOverlayRoot(
                     }
                 }
                 val expandCloseMs = when (settings.animationSpeedPreset) {
-                    AnimationSpeedPreset.BULLET -> 40
-                    AnimationSpeedPreset.FAST -> 56
-                    AnimationSpeedPreset.SMOOTH -> 85
+                    AnimationSpeedPreset.BULLET -> 42
+                    AnimationSpeedPreset.FAST -> 60
+                    AnimationSpeedPreset.SMOOTH -> 90
                 }
                 expandAnim.animateTo(
                     targetValue = 0f,
@@ -813,15 +814,20 @@ fun FalconExpandedOverlayRoot(
                         easing = VelvetCloseEasing
                     )
                 )
+                finishedNotified = true
+                keepExpandedMounted = false
+                closingToHidden = false
                 onExpandedCloseFinished(returningToCompact)
             } finally {
-                // Guarantee clean handoff reset even if LaunchedEffect cancels mid-animation!
-                if (!engine.snapshot.value.let { it.displayState == IslandDisplayState.EXPANDED && !it.isGestureScrubbing }) {
+                // Guarantee clean handoff reset ONLY if LaunchedEffect cancelled mid-animation (never double-call!)
+                if (!finishedNotified &&
+                    !engine.snapshot.value.let { it.displayState == IslandDisplayState.EXPANDED && !it.isGestureScrubbing }
+                ) {
                     val stillReturning = (engine.snapshot.value.displayState != IslandDisplayState.HIDDEN) ||
                         engine.snapshot.value.isGestureScrubbing
-                    onExpandedCloseFinished(stillReturning)
                     keepExpandedMounted = false
                     closingToHidden = false
+                    onExpandedCloseFinished(stillReturning)
                 }
             }
         }
@@ -1094,7 +1100,7 @@ private fun computeCompactHeightDp(
 
 @Composable
 private fun Modifier.expandedSwipeUpToCollapse(engine: IslandStateEngine): Modifier {
-    val collapseThresholdPx = with(LocalDensity.current) { 68.dp.toPx() }
+    val collapseThresholdPx = with(LocalDensity.current) { 36.dp.toPx() }
     return this.pointerInput(collapseThresholdPx) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = true)
@@ -1175,7 +1181,8 @@ private fun ScrubPercentText(percentState: MutableIntState, fgColor: Color = Col
         style = TextStyle(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum"
+            fontFeatureSettings = "tnum",
+            shadow = glassTextShadowFor(fgColor)
         ),
         maxLines = 1
     )

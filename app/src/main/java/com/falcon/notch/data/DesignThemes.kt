@@ -1,22 +1,24 @@
 package com.falcon.notch.data
 
+import androidx.compose.runtime.Immutable
 import java.util.UUID
 
 /**
  * Portable full-design snapshot capturing all visual colors, opacities, rim settings,
  * icon/wave shapes, and inner content transforms for ready-made templates and user saved themes.
  */
+@Immutable
 data class DesignThemeSpec(
     val id: String,
     val nameAr: String,
     val nameEn: String,
     val isBuiltIn: Boolean = false,
     val glassStyle: GlassStyle = GlassStyle.OBSIDIAN_DARK,
-    val expandedCardStyle: ExpandedCardStyle = ExpandedCardStyle.EDITORIAL_MONO,
+    val expandedCardStyle: ExpandedCardStyle = ExpandedCardStyle.LIQUID_GLASS,
     val customNotchColor: Long = 0xFF000000L,
     val customRimColor: Long = 0L,
-    val glassOpacity: Float = 1.0f,
-    val rimGlowIntensity: Float = 0.85f,
+    val glassOpacity: Float = 0.76f,
+    val rimGlowIntensity: Float = 0.78f,
     val cornerRadiusPercent: Int = 50,
     val expandedCornerRadius: Int = 24,
     val idleAccentColor: Long = 0L,
@@ -391,6 +393,23 @@ data class DesignThemeSpec(
 
         val BUILT_IN_TEMPLATES: List<DesignThemeSpec> = listOf(
             DesignThemeSpec(
+                id = "tpl_silky_glass",
+                nameAr = "زجاج ناعم شفاف",
+                nameEn = "Silky Smoked Glass",
+                isBuiltIn = true,
+                glassStyle = GlassStyle.OBSIDIAN_DARK,
+                expandedCardStyle = ExpandedCardStyle.LIQUID_GLASS,
+                customNotchColor = 0xFF000000L,
+                customRimColor = 0L,
+                glassOpacity = 0.76f,
+                rimGlowIntensity = 0.78f,
+                musicWaveColor = 0xFFFF3B30L,
+                musicWaveStyle = MusicWaveStyle.CLASSIC_BARS,
+                musicIconFrameStyle = IconFrameStyle.FRAMELESS,
+                alertIconStyle = AlertIconStyle.BELL_FILLED,
+                notifIconFrameStyle = IconFrameStyle.CIRCLE
+            ),
+            DesignThemeSpec(
                 id = "tpl_obsidian",
                 nameAr = "أوبسيديان كلاسيك",
                 nameEn = "Obsidian Pro",
@@ -399,6 +418,7 @@ data class DesignThemeSpec(
                 expandedCardStyle = ExpandedCardStyle.EDITORIAL_MONO,
                 customNotchColor = 0xFF000000L,
                 customRimColor = 0x33FFFFFFL,
+                glassOpacity = 0.80f,
                 rimGlowIntensity = 0.70f,
                 musicWaveColor = 0xFFFF3B30L,
                 musicWaveStyle = MusicWaveStyle.CLASSIC_BARS,

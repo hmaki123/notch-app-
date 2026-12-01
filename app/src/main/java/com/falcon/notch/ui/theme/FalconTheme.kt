@@ -5,7 +5,8 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
@@ -26,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -59,6 +61,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -88,6 +91,7 @@ import com.falcon.notch.data.AppThemeMode
  * - Distinct blue section headers (#60A5FA dark / #1D4ED8 light).
  * - ZERO green anywhere in the app.
  */
+@Immutable
 data class FalconPalette(
     val isDark: Boolean,
     val bg: Color,
@@ -512,26 +516,28 @@ fun EditorialSwitch(
 ) {
     val p = LocalFalconPalette.current
     val buzz = rememberEditorialBuzz()
+    val switchSpec = remember { tween<Color>(85, easing = FastOutSlowInEasing) }
     val trackColor by animateColorAsState(
         targetValue = if (checked) p.switchOnTrack else Color.Transparent,
-        animationSpec = tween(180),
+        animationSpec = switchSpec,
         label = "switchTrack"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) p.switchThumbOn else p.switchThumbOff,
-        animationSpec = tween(180),
+        animationSpec = switchSpec,
         label = "switchThumb"
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked) p.switchOnTrack else p.borderSubtle,
-        animationSpec = tween(180),
+        animationSpec = switchSpec,
         label = "switchBorder"
     )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = tween(180),
+    val thumbProgress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(85, easing = FastOutSlowInEasing),
         label = "switchOffset"
     )
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
         modifier = modifier
@@ -559,7 +565,10 @@ fun EditorialSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
+                    .graphicsLayer {
+                        val travelPx = 20.dp.toPx() * thumbProgress
+                        translationX = if (isRtl) -travelPx else travelPx
+                    }
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(thumbColor)

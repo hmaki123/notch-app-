@@ -1,5 +1,7 @@
 package com.falcon.notch.data
 
+import androidx.compose.runtime.Immutable
+
 enum class AppLanguage {
     ARABIC,
     ENGLISH
@@ -107,6 +109,7 @@ enum class IdleIndicatorStyle {
     STAR_SPARK
 }
 
+@Immutable
 data class NotchSettings(
     val masterEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.ARABIC,
@@ -126,8 +129,8 @@ data class NotchSettings(
     val cameraGapWidth: Float = 34f,
     val cameraPosition: CameraPosition = CameraPosition.CENTER,
     val cornerRadiusPercent: Int = 50,
-    val glassOpacity: Float = 1.0f,
-    val rimGlowIntensity: Float = 0.85f,
+    val glassOpacity: Float = 0.76f,
+    val rimGlowIntensity: Float = 0.78f,
     val glassStyle: GlassStyle = GlassStyle.OBSIDIAN_DARK,
     val customNotchColor: Long = 0xFF000000L,
     val customRimColor: Long = 0L,
@@ -177,12 +180,12 @@ data class NotchSettings(
     val savedThemesJson: String = "[]",
 
     val enableHaptics: Boolean = true,
-    val animationSpeedPreset: AnimationSpeedPreset = AnimationSpeedPreset.FAST,
+    val animationSpeedPreset: AnimationSpeedPreset = AnimationSpeedPreset.BULLET,
     val cameraTouchWidthDp: Float = 60f,
     val cameraTouchHeightDp: Float = 42f,
 
     // Expanded Card Customization (Size, Height, Style & Inner Elements)
-    val expandedCardStyle: ExpandedCardStyle = ExpandedCardStyle.EDITORIAL_MONO,
+    val expandedCardStyle: ExpandedCardStyle = ExpandedCardStyle.LIQUID_GLASS,
     val expandedWidthPercent: Int = 92,
     val expandedHeightScale: Float = 1.0f,
     val expandedMinHeightDp: Float = 114f,
