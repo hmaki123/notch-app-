@@ -19,6 +19,9 @@ data class DesignThemeSpec(
     val customRimColor: Long = 0L,
     val glassOpacity: Float = 0.65f,
     val rimGlowIntensity: Float = 0.82f,
+    val enableAmbientDim: Boolean = true,
+    val ambientDimOpacity: Float = 0.22f,
+    val ambientDimDelaySeconds: Int = 4,
     val cornerRadiusPercent: Int = 50,
     val expandedCornerRadius: Int = 24,
     val idleAccentColor: Long = 0L,
@@ -81,6 +84,9 @@ data class DesignThemeSpec(
         customRimColor = customRimColor,
         glassOpacity = glassOpacity,
         rimGlowIntensity = rimGlowIntensity,
+        enableAmbientDim = enableAmbientDim,
+        ambientDimOpacity = ambientDimOpacity,
+        ambientDimDelaySeconds = ambientDimDelaySeconds,
         cornerRadiusPercent = cornerRadiusPercent,
         expandedCornerRadius = expandedCornerRadius,
         idleAccentColor = idleAccentColor,
@@ -142,6 +148,9 @@ data class DesignThemeSpec(
         num("customRimColor", customRimColor)
         num("glassOpacity", glassOpacity)
         num("rimGlowIntensity", rimGlowIntensity)
+        num("enableAmbientDim", if (enableAmbientDim) 1 else 0)
+        num("ambientDimOpacity", ambientDimOpacity)
+        num("ambientDimDelaySeconds", ambientDimDelaySeconds)
         num("cornerRadiusPercent", cornerRadiusPercent)
         num("expandedCornerRadius", expandedCornerRadius)
         num("idleAccentColor", idleAccentColor)
@@ -208,6 +217,9 @@ data class DesignThemeSpec(
             customRimColor = settings.customRimColor,
             glassOpacity = settings.glassOpacity,
             rimGlowIntensity = settings.rimGlowIntensity,
+            enableAmbientDim = settings.enableAmbientDim,
+            ambientDimOpacity = settings.ambientDimOpacity,
+            ambientDimDelaySeconds = settings.ambientDimDelaySeconds,
             cornerRadiusPercent = settings.cornerRadiusPercent,
             expandedCornerRadius = settings.expandedCornerRadius,
             idleAccentColor = settings.idleAccentColor,
@@ -374,8 +386,11 @@ data class DesignThemeSpec(
                         expandedCardStyle = enumOrDefault(m["expandedCardStyle"], ExpandedCardStyle.EDITORIAL_MONO),
                         customNotchColor = lng("customNotchColor", 0xFF000000L),
                         customRimColor = lng("customRimColor", 0L),
-                        glassOpacity = flt("glassOpacity", 1.0f),
-                        rimGlowIntensity = flt("rimGlowIntensity", 0.85f),
+                        glassOpacity = flt("glassOpacity", 0.65f),
+                        rimGlowIntensity = flt("rimGlowIntensity", 0.82f),
+                        enableAmbientDim = intV("enableAmbientDim", 1) != 0,
+                        ambientDimOpacity = flt("ambientDimOpacity", 0.22f),
+                        ambientDimDelaySeconds = intV("ambientDimDelaySeconds", 4),
                         cornerRadiusPercent = intV("cornerRadiusPercent", 50),
                         expandedCornerRadius = intV("expandedCornerRadius", 24),
                         idleAccentColor = lng("idleAccentColor", 0L),

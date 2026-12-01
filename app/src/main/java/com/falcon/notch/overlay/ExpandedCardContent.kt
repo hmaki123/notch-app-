@@ -346,7 +346,14 @@ fun ExpandedCardContent(
                                         Modifier
                                     }
                                 )
-                                .clickable { engine.collapse() },
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        down.consume()
+                                        engine.systemBridge?.triggerHaptic(false)
+                                        engine.collapse()
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(

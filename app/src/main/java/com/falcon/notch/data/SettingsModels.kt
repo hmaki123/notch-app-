@@ -139,6 +139,9 @@ data class NotchSettings(
     val glassStyle: GlassStyle = GlassStyle.OBSIDIAN_DARK,
     val customNotchColor: Long = 0xFF151B28L,
     val customRimColor: Long = 0L,
+    val enableAmbientDim: Boolean = true,
+    val ambientDimOpacity: Float = 0.22f,
+    val ambientDimDelaySeconds: Int = 4,
 
     // Per-Mode Color, Rim, Shape, Size, Offset & Opacity Overrides (0L / <0f = follow base/auto)
     val idleAccentColor: Long = 0L,

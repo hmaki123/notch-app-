@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BookmarkAdd
@@ -51,7 +52,6 @@ import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.ViewQuilt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -247,6 +248,7 @@ fun DesignCalibrationScreen(
     val selectFeature: (StudioFeature) -> Unit = { feat ->
         selectedFeature = feat
         editCardShellInsteadOfFeature = false
+        engine.setPreviewAmbientDim(false)
         if (!feat.supportsExpandedCard) {
             stageShowsCard = false
         } else if (!feat.supportsCompactPill) {
@@ -267,12 +269,14 @@ fun DesignCalibrationScreen(
             settings = settings,
             selectedFeature = selectedFeature,
             stageShowsCard = stageShowsCard,
+            isPreviewingGhost = snapshot.isPreviewingAmbientDim,
             isShowingRealExpanded = isShowingRealExpanded,
             previewActuallyVisible = previewActuallyVisible,
             isAr = isAr,
             onToggleStageView = { showCard ->
                 buzz()
                 stageShowsCard = showCard
+                if (showCard) engine.setPreviewAmbientDim(false)
                 if (!showCard) editCardShellInsteadOfFeature = false
                 if (showCard && !selectedFeature.supportsExpandedCard) {
                     selectedFeature = StudioFeature.MUSIC
@@ -284,6 +288,7 @@ fun DesignCalibrationScreen(
             },
             onToggleRealTopOverlay = {
                 buzz()
+                engine.setPreviewAmbientDim(false)
                 toggleRealTopOverlay()
             },
             onSelectFeature = { feat ->
@@ -299,6 +304,7 @@ fun DesignCalibrationScreen(
             activeTab = activeStudioTab,
             onSelectTab = { idx ->
                 buzz()
+                engine.setPreviewAmbientDim(false)
                 activeStudioTab = idx
                 scope.launch { listState.scrollToItem(0) }
             }
@@ -339,7 +345,10 @@ fun DesignCalibrationScreen(
                         ) {
                             GlassFinishGrid(
                                 settings = settings,
-                                onUpdateSettings = onUpdateSettings
+                                onUpdateSettings = { tf ->
+                                    engine.setPreviewAmbientDim(false)
+                                    onUpdateSettings(tf)
+                                }
                             )
 
                             EditorialRowDivider()
@@ -348,9 +357,10 @@ fun DesignCalibrationScreen(
                                 label = strings.glassTransparency,
                                 value = settings.glassOpacity,
                                 valueText = "${(settings.glassOpacity * 100).roundToInt()}%",
-                                range = 0.35f..1.0f,
+                                range = 0.12f..1.0f,
                                 onChange = { v ->
-                                    val snapped = ((v * 20f).roundToInt() / 20f).coerceIn(0.35f, 1.0f)
+                                    engine.setPreviewAmbientDim(false)
+                                    val snapped = ((v * 20f).roundToInt() / 20f).coerceIn(0.12f, 1.0f)
                                     onUpdateSettings { it.copy(glassOpacity = snapped) }
                                 }
                             )
@@ -361,10 +371,83 @@ fun DesignCalibrationScreen(
                                 valueText = "${(settings.rimGlowIntensity * 100).roundToInt()}%",
                                 range = 0.0f..1.0f,
                                 onChange = { v ->
+                                    engine.setPreviewAmbientDim(false)
                                     val snapped = ((v * 20f).roundToInt() / 20f).coerceIn(0.0f, 1.0f)
                                     onUpdateSettings { it.copy(rimGlowIntensity = snapped) }
                                 }
                             )
+                        }
+                    }
+
+                    item(key = "tab0_ambient_ghost") {
+                        val isGhostPreview = snapshot.isPreviewingAmbientDim
+                        StudioSectionCard(
+                            title = strings.ambientGhostTitle,
+                            subtitle = strings.ambientGhostSubtitle,
+                            headerAction = {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (isGhostPreview) p.sectionLabel.copy(alpha = 0.18f) else Color.Transparent)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isGhostPreview) p.sectionLabel else p.borderSubtle,
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable {
+                                            buzz()
+                                            val next = !isGhostPreview
+                                            if (next) stageShowsCard = false
+                                            engine.setPreviewAmbientDim(next)
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = strings.ambientGhostPreviewBtn,
+                                        color = if (isGhostPreview) p.sectionLabel else p.textSecondary,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        ) {
+                            SettingSwitchLine(
+                                title = strings.ambientGhostToggle,
+                                subtitle = "",
+                                checked = settings.enableAmbientDim,
+                                onCheckedChange = { enabled ->
+                                    if (!enabled) engine.setPreviewAmbientDim(false)
+                                    onUpdateSettings { it.copy(enableAmbientDim = enabled) }
+                                }
+                            )
+
+                            if (settings.enableAmbientDim) {
+                                EditorialRowDivider()
+
+                                CalibrationSlider(
+                                    label = strings.ambientGhostOpacityLabel,
+                                    value = settings.ambientDimOpacity,
+                                    valueText = "${(settings.ambientDimOpacity * 100).roundToInt()}%",
+                                    range = 0.08f..0.80f,
+                                    onChange = { v ->
+                                        stageShowsCard = false
+                                        engine.setPreviewAmbientDim(true)
+                                        val snapped = ((v * 50f).roundToInt() / 50f).coerceIn(0.08f, 0.80f)
+                                        onUpdateSettings { it.copy(ambientDimOpacity = snapped) }
+                                    }
+                                )
+
+                                CalibrationSlider(
+                                    label = strings.ambientGhostDelayLabel,
+                                    value = settings.ambientDimDelaySeconds.toFloat(),
+                                    valueText = "${settings.ambientDimDelaySeconds} ${strings.secondsSuffix}",
+                                    range = 2f..15f,
+                                    onChange = { v ->
+                                        onUpdateSettings { it.copy(ambientDimDelaySeconds = v.roundToInt().coerceIn(2, 15)) }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -674,6 +757,7 @@ private fun StickyLiveOpticalStage(
     settings: NotchSettings,
     selectedFeature: StudioFeature,
     stageShowsCard: Boolean,
+    isPreviewingGhost: Boolean,
     isShowingRealExpanded: Boolean,
     previewActuallyVisible: Boolean,
     isAr: Boolean,
@@ -815,12 +899,20 @@ private fun StickyLiveOpticalStage(
                     isCalibrationPreview = true,
                     calibrationPreviewMode = selectedFeature.pillMode
                 )
-                val pillOpacity = resolveCompactPillOpacity(
+                val basePillOpacity = resolveCompactPillOpacity(
                     settings = settings,
                     activeForDisplay = null,
                     isCalibrationPreview = true,
                     calibrationPreviewMode = selectedFeature.pillMode
                 )
+                val ghostTarget = settings.ambientDimOpacity.coerceIn(0.06f, 0.85f)
+                val pillOpacity = if (isPreviewingGhost) ghostTarget else basePillOpacity
+                val pillRimGlow = if (isPreviewingGhost) settings.rimGlowIntensity * 0.50f else settings.rimGlowIntensity
+                val pillContentAlpha = if (isPreviewingGhost) {
+                    1f - ((1f - ghostTarget) * 0.45f).coerceIn(0f, 0.52f)
+                } else {
+                    1f
+                }
                 val pillAccent = resolveFeaturePreviewAccent(selectedFeature, settings)
 
                 Box(
@@ -840,11 +932,13 @@ private fun StickyLiveOpticalStage(
                         customNotchColorArgb = pillBg,
                         customRimColorArgb = pillRim,
                         glassOpacity = pillOpacity,
-                        rimGlowIntensity = settings.rimGlowIntensity,
+                        rimGlowIntensity = pillRimGlow,
                         elevation = 0.dp
                     ) {
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = pillContentAlpha },
                             contentAlignment = Alignment.Center
                         ) {
                             CompactPillContent(
@@ -987,7 +1081,7 @@ private fun StudioWorkspaceTabBar(
     val p = LocalFalconPalette.current
     val tabs = listOf(
         Triple(0, strings.studioTabColors, Icons.Rounded.Palette),
-        Triple(1, strings.studioTabCardShapes, Icons.Rounded.ViewQuilt),
+        Triple(1, strings.studioTabCardShapes, Icons.AutoMirrored.Rounded.ViewQuilt),
         Triple(2, strings.studioTabLayout, Icons.Rounded.Straighten),
         Triple(3, strings.studioTabThemes, Icons.Rounded.AutoAwesome)
     )
@@ -1146,7 +1240,7 @@ private fun ActiveFeatureColorCard(
                 }
             ),
             listOf(
-                OpacityFieldSpec(strings.modeOpacity, settings.expandedCardOpacity, settings.glassOpacity, true, -1f, 0.35f) { v ->
+                OpacityFieldSpec(strings.modeOpacity, settings.expandedCardOpacity, settings.glassOpacity, true, -1f, 0.12f) { v ->
                     onUpdateSettings { it.copy(expandedCardOpacity = v) }
                 }
             )
@@ -1173,7 +1267,7 @@ private fun ActiveFeatureColorCard(
                 }
             ),
             listOf(
-                OpacityFieldSpec(strings.modeOpacity, settings.idleOpacity, settings.glassOpacity, true, -1f, 0.35f) { v ->
+                OpacityFieldSpec(strings.modeOpacity, settings.idleOpacity, settings.glassOpacity, true, -1f, 0.12f) { v ->
                     onUpdateSettings { it.copy(idleOpacity = v) }
                 }
             )
@@ -1200,7 +1294,7 @@ private fun ActiveFeatureColorCard(
                 }
             ),
             listOf(
-                OpacityFieldSpec(strings.modeOpacity, settings.notifOpacity, settings.glassOpacity, true, -1f, 0.35f) { v ->
+                OpacityFieldSpec(strings.modeOpacity, settings.notifOpacity, settings.glassOpacity, true, -1f, 0.12f) { v ->
                     onUpdateSettings { it.copy(notifOpacity = v) }
                 }
             )
@@ -1233,7 +1327,7 @@ private fun ActiveFeatureColorCard(
                 OpacityFieldSpec(strings.modeWaveOpacity, settings.musicWaveOpacity, 1.0f, false, 1.0f, 0.20f) { v ->
                     onUpdateSettings { it.copy(musicWaveOpacity = v) }
                 },
-                OpacityFieldSpec(strings.modeOpacity, settings.musicOpacity, settings.glassOpacity, true, -1f, 0.35f) { v ->
+                OpacityFieldSpec(strings.modeOpacity, settings.musicOpacity, settings.glassOpacity, true, -1f, 0.12f) { v ->
                     onUpdateSettings { it.copy(musicOpacity = v) }
                 }
             )

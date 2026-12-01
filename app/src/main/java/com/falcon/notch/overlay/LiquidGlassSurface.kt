@@ -202,9 +202,10 @@ fun LiquidGlassContainer(
     val baseUserColor = remember(customNotchColorArgb) {
         Color(customNotchColorArgb)
     }
-    val clampedAlpha = glassOpacity.coerceIn(0.32f, 1.0f)
+    val clampedAlpha = glassOpacity.coerceIn(0.05f, 1.0f)
     val glow = rimGlowIntensity.coerceIn(0.0f, 1.0f)
     val isFlatOpaque = (cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT) && clampedAlpha >= 0.96f
+    val grainAlpha = (clampedAlpha / 0.55f).coerceIn(0.18f, 1.0f) * 0.88f
 
     val glassFillBrush = remember(baseUserColor, glassStyle, cardStyle, clampedAlpha) {
         val (topTint, midCore, bottomCore) = computeGlassStops(baseUserColor, glassStyle, clampedAlpha, cardStyle)
@@ -240,7 +241,7 @@ fun LiquidGlassContainer(
                 if (!isFlatOpaque) {
                     Modifier
                         .background(specularSheenBrush)
-                        .background(FrostedGlassGrainBrush, shape = shape, alpha = 0.88f)
+                        .background(FrostedGlassGrainBrush, shape = shape, alpha = grainAlpha)
                 } else {
                     Modifier
                 }
@@ -294,7 +295,7 @@ fun LiquidMorphContainer(
     val baseUserColor = remember(customNotchColorArgb) {
         Color(customNotchColorArgb)
     }
-    val clampedAlpha = glassOpacity.coerceIn(0.32f, 1.0f)
+    val clampedAlpha = glassOpacity.coerceIn(0.05f, 1.0f)
     val glow = rimGlowIntensity.coerceIn(0.0f, 1.0f)
 
     val (topTint, midCore, bottomCore) = remember(baseUserColor, glassStyle, cardStyle, clampedAlpha) {
@@ -399,36 +400,43 @@ fun LiquidMorphContainer(
             val bottomRight = Offset(left + curW, top + curH)
             val rectSize = Size(curW, curH)
 
-            // 0. Subtle dark outer separation hairline so translucent frosted glass stays razor-crisp on pure white apps!
+            // 0. Subtle dark outer separation hairline (scales down smoothly in ultra-sheer Ghost Mode!)
+            val ghostEdgeScale = (clampedAlpha / 0.50f).coerceIn(0.18f, 1.0f)
             val outerEdgePx = 0.7.dp.toPx()
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.34f * shellAlpha),
+                color = Color.Black.copy(alpha = 0.34f * ghostEdgeScale * shellAlpha),
                 topLeft = Offset(left - outerEdgePx * 0.5f, top - outerEdgePx * 0.5f),
                 size = Size(curW + outerEdgePx, curH + outerEdgePx),
                 cornerRadius = CornerRadius(curR + outerEdgePx * 0.5f, curR + outerEdgePx * 0.5f),
                 style = Stroke(width = outerEdgePx)
             )
 
-            // Subtle luminous outer aura halo on glass open/close
+            // Luminous optical shockwave halo on glass open/close/pulse
             val shimmer = shimmerProvider()
+            val shimmerActive = shimmer > -0.36f && shimmer < 1.46f
+            val shimmerPeak = if (shimmerActive) {
+                (1f - kotlin.math.abs(shimmer - 0.52f).coerceIn(0f, 0.92f) / 0.92f)
+            } else {
+                0f
+            }
             val auraAlpha = if (glow <= 0.01f) {
                 0f
-            } else if (shimmer > -0.35f && shimmer < 1.45f) {
-                val peak = 1f - kotlin.math.abs(shimmer - 0.55f).coerceIn(0f, 0.9f) / 0.9f
-                (0.20f * glow * peak * shellAlpha).coerceIn(0f, 0.24f)
+            } else if (shimmerActive) {
+                (0.36f * glow * shimmerPeak * shellAlpha).coerceIn(0f, 0.40f)
             } else {
                 val baseAura = if (glassStyle == GlassStyle.AURORA_NEON) 0.14f else 0.045f
                 (baseAura * glow * shellAlpha).coerceIn(0f, 0.16f)
             }
             if (auraAlpha > 0.01f) {
-                val haloPadX = 1.5.dp.toPx()
-                val haloPadY = 1.2.dp.toPx()
+                val expandSpread = if (shimmerActive) (1.2f + 1.6f * shimmerPeak) else 1.4f
+                val haloPadX = expandSpread.dp.toPx()
+                val haloPadY = (expandSpread * 0.82f).dp.toPx()
                 drawRoundRect(
                     color = auraColor.copy(alpha = auraAlpha),
                     topLeft = Offset(left - haloPadX, top - haloPadY),
                     size = Size(curW + haloPadX * 2f, curH + haloPadY * 2f),
                     cornerRadius = CornerRadius(curR + haloPadX, curR + haloPadX),
-                    style = Stroke(width = 2.0.dp.toPx())
+                    style = Stroke(width = (if (shimmerActive) 2.8.dp else 2.0.dp).toPx())
                 )
             }
 
@@ -539,7 +547,7 @@ fun LiquidMorphContainer(
                     topLeft = topLeft,
                     size = rectSize,
                     cornerRadius = corner,
-                    alpha = 0.88f * shellAlpha
+                    alpha = 0.88f * ghostEdgeScale * shellAlpha
                 )
                 val insetPx = 1.1.dp.toPx()
                 if (innerBevelBrush != null && glow > 0.05f && curW > insetPx * 4f && curH > insetPx * 4f) {
@@ -560,24 +568,24 @@ fun LiquidMorphContainer(
             clipPath(clipPathObj) {
                 this@drawWithContent.drawContent()
 
-                // 4. Prismatic diagonal liquid glass light-wave sweep on open/close
+                // 4. Prismatic diagonal liquid-crystal light-wave sweep on open/close/activity pulse
                 if (cardStyle != ExpandedCardStyle.EDITORIAL_MONO &&
                     cardStyle != ExpandedCardStyle.MINIMAL_FLAT &&
-                    shimmer > -0.38f &&
-                    shimmer < 1.48f
+                    shimmerActive
                 ) {
-                    val sweepW = curW * 0.44f
+                    val sweepW = (curW * 0.56f).coerceAtLeast(28f)
                     val sweepStart = left + curW * shimmer - sweepW * 0.5f
+                    val effGlow = glow.coerceAtLeast(0.35f)
                     drawRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.19f * glow.coerceAtLeast(0.25f) * shellAlpha),
-                                auraColor.copy(alpha = 0.16f * glow * shellAlpha),
-                                Color.Transparent
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.36f to Color.White.copy(alpha = 0.28f * effGlow * shellAlpha),
+                                0.58f to auraColor.copy(alpha = 0.22f * effGlow * shellAlpha),
+                                1.0f to Color.Transparent
                             ),
-                            start = Offset(sweepStart, top),
-                            end = Offset(sweepStart + sweepW, top + curH)
+                            start = Offset(sweepStart, top - curH * 0.15f),
+                            end = Offset(sweepStart + sweepW, top + curH * 1.15f)
                         ),
                         topLeft = topLeft,
                         size = rectSize
@@ -585,7 +593,7 @@ fun LiquidMorphContainer(
                 }
             }
 
-            // 5. Razor-crisp 4-stop diagonal platinum optical glass catchlight rim bevel
+            // 5. Razor-crisp 4-stop diagonal platinum optical glass catchlight rim bevel (+ flash boost on open/close!)
             if (glow > 0.01f) {
                 val strokeDp = when (cardStyle) {
                     ExpandedCardStyle.MINIMAL_FLAT -> 0.85.dp
@@ -599,6 +607,15 @@ fun LiquidMorphContainer(
                     cornerRadius = corner,
                     style = Stroke(width = strokeDp.toPx())
                 )
+                if (shimmerPeak > 0.03f && !isFlatOpaque) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.34f * shimmerPeak * glow * shellAlpha),
+                        topLeft = topLeft,
+                        size = rectSize,
+                        cornerRadius = corner,
+                        style = Stroke(width = (strokeDp + 0.35.dp).toPx())
+                    )
+                }
             }
         },
         contentAlignment = if (anchorTop) Alignment.TopCenter else Alignment.Center,
@@ -615,9 +632,9 @@ private fun computeGlassStops(
     val isLight = baseUserColor.luminance() > 0.55f
     if (cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT) {
         val topTint = if (isLight) {
-            lerp(baseUserColor, Color.White, 0.16f).copy(alpha = (clampedAlpha * 0.96f).coerceIn(0.32f, 1.0f))
+            lerp(baseUserColor, Color.White, 0.16f).copy(alpha = (clampedAlpha * 0.96f).coerceIn(0.05f, 1.0f))
         } else {
-            lerp(baseUserColor, Color(0xFF1F2735), 0.12f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.32f, 1.0f))
+            lerp(baseUserColor, Color(0xFF1F2735), 0.12f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.05f, 1.0f))
         }
         val midCore = baseUserColor.copy(alpha = clampedAlpha)
         val bottomCore = baseUserColor.copy(alpha = (clampedAlpha * 1.03f).coerceAtMost(1.0f))
@@ -625,14 +642,14 @@ private fun computeGlassStops(
     }
     return when (glassStyle) {
         GlassStyle.CRYSTAL_FROST -> {
-            val frostAlpha = (clampedAlpha * 0.82f).coerceIn(0.32f, 0.88f)
-            val topTint = lerp(baseUserColor, Color(0xFFE0F2FE), 0.30f).copy(alpha = (frostAlpha + 0.05f).coerceAtMost(0.92f))
+            val frostAlpha = (clampedAlpha * 0.82f).coerceIn(0.05f, 0.88f)
+            val topTint = lerp(baseUserColor, Color(0xFFE0F2FE), 0.30f).copy(alpha = (frostAlpha * 1.06f).coerceAtMost(0.92f))
             val midCore = lerp(baseUserColor, Color(0xFFBAE6FD), 0.18f).copy(alpha = frostAlpha)
-            val bottomCore = lerp(baseUserColor, Color(0xFF0F172A), 0.18f).copy(alpha = (frostAlpha + 0.07f).coerceAtMost(0.92f))
+            val bottomCore = lerp(baseUserColor, Color(0xFF0F172A), 0.18f).copy(alpha = (frostAlpha * 1.08f).coerceAtMost(0.92f))
             Triple(topTint, midCore, bottomCore)
         }
         GlassStyle.AURORA_NEON -> {
-            val topTint = lerp(baseUserColor, Color(0xFF312E81), 0.34f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.32f, 0.96f))
+            val topTint = lerp(baseUserColor, Color(0xFF312E81), 0.34f).copy(alpha = (clampedAlpha * 0.95f).coerceIn(0.05f, 0.96f))
             val midCore = lerp(baseUserColor, Color(0xFF1E1B4B), 0.24f).copy(alpha = clampedAlpha)
             val bottomCore = lerp(baseUserColor, Color(0xFF3B0764), 0.26f).copy(alpha = (clampedAlpha * 1.04f).coerceAtMost(0.98f))
             Triple(topTint, midCore, bottomCore)
@@ -641,12 +658,12 @@ private fun computeGlassStops(
         GlassStyle.DYNAMIC_AUTO -> {
             // Silky Frosted Satin Glassmorphism: matte slate-silver mist top-left -> deep satin twilight core
             if (isLight) {
-                val topTint = lerp(baseUserColor, Color.White, 0.28f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.32f, 0.98f))
+                val topTint = lerp(baseUserColor, Color.White, 0.28f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.05f, 0.98f))
                 val midCore = baseUserColor.copy(alpha = clampedAlpha)
                 val bottomCore = lerp(baseUserColor, Color(0xFFE2E8F0), 0.14f).copy(alpha = (clampedAlpha * 1.04f).coerceAtMost(0.98f))
                 Triple(topTint, midCore, bottomCore)
             } else {
-                val topTint = lerp(baseUserColor, Color(0xFF475569), 0.36f).copy(alpha = (clampedAlpha * 0.92f).coerceIn(0.30f, 0.96f))
+                val topTint = lerp(baseUserColor, Color(0xFF475569), 0.36f).copy(alpha = (clampedAlpha * 0.92f).coerceIn(0.05f, 0.96f))
                 val midCore = lerp(baseUserColor, Color(0xFF1E2534), 0.24f).copy(alpha = clampedAlpha)
                 val bottomCore = lerp(baseUserColor, Color(0xFF0E1320), 0.18f).copy(alpha = (clampedAlpha * 1.05f).coerceAtMost(0.98f))
                 Triple(topTint, midCore, bottomCore)
@@ -1126,7 +1143,7 @@ fun resolveExpandedCardRimColor(settings: com.falcon.notch.data.NotchSettings): 
     if (settings.expandedCardRimColor != 0L) settings.expandedCardRimColor else settings.customRimColor
 
 fun resolveExpandedCardOpacity(settings: com.falcon.notch.data.NotchSettings): Float =
-    if (settings.expandedCardOpacity >= 0f) settings.expandedCardOpacity.coerceIn(0.35f, 1.0f) else settings.glassOpacity
+    if (settings.expandedCardOpacity >= 0f) settings.expandedCardOpacity.coerceIn(0.08f, 1.0f) else settings.glassOpacity
 
 fun resolveMusicWaveColor(settings: com.falcon.notch.data.NotchSettings): Color =
     Color(if (settings.musicWaveColor != 0L) settings.musicWaveColor else 0xFFFF3B30L)
@@ -1162,9 +1179,9 @@ fun resolveCompactPillOpacity(
     val isIdleMode = (isCalibrationPreview && calibrationPreviewMode == com.falcon.notch.data.CalibrationPreviewMode.PILL_RING) ||
         (!isCalibrationPreview && activeForDisplay == null)
     return when {
-        isMusicMode && settings.musicOpacity >= 0f -> settings.musicOpacity.coerceIn(0.35f, 1.0f)
-        isNotifMode && settings.notifOpacity >= 0f -> settings.notifOpacity.coerceIn(0.35f, 1.0f)
-        isIdleMode && settings.idleOpacity >= 0f -> settings.idleOpacity.coerceIn(0.35f, 1.0f)
+        isMusicMode && settings.musicOpacity >= 0f -> settings.musicOpacity.coerceIn(0.08f, 1.0f)
+        isNotifMode && settings.notifOpacity >= 0f -> settings.notifOpacity.coerceIn(0.08f, 1.0f)
+        isIdleMode && settings.idleOpacity >= 0f -> settings.idleOpacity.coerceIn(0.08f, 1.0f)
         else -> settings.glassOpacity
     }
 }

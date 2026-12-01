@@ -263,7 +263,7 @@ class OverlayWindowHost(
             }
         }
 
-        windowSyncJob = scope.launch {
+        windowSyncJob = scope.launch(Dispatchers.Main.immediate) {
             combine(engine.snapshot, engine.settings) { snap, cfg ->
                 WindowSyncKey(
                     displayState = snap.displayState,
@@ -540,7 +540,7 @@ class OverlayWindowHost(
                         // Watchdog guarantees dual-window handoff can NEVER deadlock if Compose cancels mid-close!
                         closeHandoffTimeoutJob?.cancel()
                         closeHandoffTimeoutJob = scope.launch {
-                            delay(240L)
+                            delay(380L)
                             if (isExpandedAnimatingClose ||
                                 (isExpandedSurfaceCovering.value && engine.snapshot.value.displayState != IslandDisplayState.EXPANDED)
                             ) {
@@ -791,9 +791,9 @@ class OverlayWindowHost(
             isHoldingRetract = true
             delayedRetractJob?.cancel()
             val retractMs = when (cfg.animationSpeedPreset) {
-                com.falcon.notch.data.AnimationSpeedPreset.BULLET -> 75L
-                com.falcon.notch.data.AnimationSpeedPreset.FAST -> 100L
-                com.falcon.notch.data.AnimationSpeedPreset.SMOOTH -> 140L
+                com.falcon.notch.data.AnimationSpeedPreset.BULLET -> 155L
+                com.falcon.notch.data.AnimationSpeedPreset.FAST -> 195L
+                com.falcon.notch.data.AnimationSpeedPreset.SMOOTH -> 250L
             }
             delayedRetractJob = scope.launch {
                 delay(retractMs)

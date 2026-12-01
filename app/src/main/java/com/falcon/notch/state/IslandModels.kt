@@ -192,6 +192,7 @@ data class IslandSnapshot(
     val expandedPanel: ExpandedPanel = ExpandedPanel.ACTIVE_CONTENT,
     val isGamingModeActive: Boolean = false,
     val isCalibrationPreview: Boolean = false,
+    val isPreviewingAmbientDim: Boolean = false,
     val calibrationPreviewMode: CalibrationPreviewMode = CalibrationPreviewMode.PILL_RING,
     /** Fake sample kind shown inside both compact pill & expanded card while in Design Studio preview (0=Music, 1=Alert, 2=Call, 3=Timer, 4=Pocket). */
     val calibrationCardSampleKind: Int = 0,

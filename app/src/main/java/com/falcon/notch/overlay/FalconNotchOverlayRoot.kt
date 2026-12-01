@@ -5,7 +5,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -103,10 +105,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Zero-bounce Velvet Fluid curves: explosive camera launch + feather-soft landing!
+// Hyper-Bullet Liquid Curves: 0ms explosive launch (hits ~82% in 45ms) + silky optical glide!
 private val VelvetOpenEasing = CubicBezierEasing(0.16f, 1.0f, 0.30f, 1.0f)
-private val BulletBloomEasing = CubicBezierEasing(0.10f, 0.98f, 0.22f, 1.0f)
-private val VelvetCloseEasing = CubicBezierEasing(0.32f, 0.0f, 0.16f, 1.0f)
+private val BulletBloomEasing = CubicBezierEasing(0.05f, 0.94f, 0.16f, 1.0f)
+private val VelvetCloseEasing = CubicBezierEasing(0.20f, 0.0f, 0.12f, 1.0f)
 
 /**
  * Window 1 — Compact Pill & Invisible Camera Touch Zone:
@@ -184,25 +186,31 @@ fun FalconCompactOverlayRoot(
 
     val revealAnim = remember { Animatable(if (isHidden) 0f else 1f) }
     val shimmerAnim = remember { Animatable(-0.5f) }
+    val impulseAnim = remember { Animatable(0f) }
+    var isNotchPressed by remember { mutableStateOf(false) }
+    var wasExpandedCovering by remember { mutableStateOf(isExpanded || isExpandedCovering) }
 
     val compactOpenMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 55
-        AnimationSpeedPreset.FAST -> 80
-        AnimationSpeedPreset.SMOOTH -> 120
+        AnimationSpeedPreset.BULLET -> 140
+        AnimationSpeedPreset.FAST -> 180
+        AnimationSpeedPreset.SMOOTH -> 240
     }
     val compactShimmerOpenMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 70
-        AnimationSpeedPreset.FAST -> 100
-        AnimationSpeedPreset.SMOOTH -> 150
+        AnimationSpeedPreset.BULLET -> 185
+        AnimationSpeedPreset.FAST -> 225
+        AnimationSpeedPreset.SMOOTH -> 290
     }
     val compactCloseMs = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> 60
-        AnimationSpeedPreset.FAST -> 85
-        AnimationSpeedPreset.SMOOTH -> 125
+        AnimationSpeedPreset.BULLET -> 120
+        AnimationSpeedPreset.FAST -> 155
+        AnimationSpeedPreset.SMOOTH -> 210
     }
 
     LaunchedEffect(isHidden, isExpanded, isExpandedCovering) {
-        if (isExpanded || isExpandedCovering) {
+        val nowCovering = isExpanded || isExpandedCovering
+        if (nowCovering) {
+            wasExpandedCovering = true
+            isNotchPressed = false
             // While expanded window covers the screen, lock compact state silently so zero recoil occurs on return!
             if (isHidden) {
                 revealAnim.snapTo(0f)
@@ -212,16 +220,23 @@ fun FalconCompactOverlayRoot(
                 revealAnim.snapTo(1f)
             }
         } else if (!isHidden) {
+            val justReturnedFromCard = wasExpandedCovering
+            wasExpandedCovering = false
             val emergingFromHidden = !keepVisibleMounted || revealAnim.value < 0.99f
             keepVisibleMounted = true
             if (emergingFromHidden) {
-                // Start cleanly from the circular camera punch-hole silhouette with ZERO dead delay!
+                // Shoot cleanly out of the circular camera punch-hole with liquid swell + prismatic light-wave!
                 if (revealAnim.value <= 0.01f) {
-                    revealAnim.snapTo(0.08f)
+                    revealAnim.snapTo(0.06f)
                 }
                 launch {
-                    shimmerAnim.snapTo(-0.35f)
-                    shimmerAnim.animateTo(1.45f, tween(compactShimmerOpenMs, easing = FastOutSlowInEasing))
+                    shimmerAnim.snapTo(-0.32f)
+                    shimmerAnim.animateTo(1.42f, tween(compactShimmerOpenMs, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    impulseAnim.snapTo(0f)
+                    impulseAnim.animateTo(1f, tween((compactOpenMs * 0.55f).toInt().coerceAtLeast(50), easing = BulletBloomEasing))
+                    impulseAnim.animateTo(0f, tween(95, easing = FastOutSlowInEasing))
                 }
                 revealAnim.animateTo(
                     targetValue = 1f,
@@ -230,20 +245,56 @@ fun FalconCompactOverlayRoot(
                         easing = BulletBloomEasing
                     )
                 )
+            } else if (justReturnedFromCard) {
+                // Physical Liquid Catch Pulse when the Expanded Card slams shut into the Compact Notch!
+                launch {
+                    shimmerAnim.snapTo(-0.25f)
+                    shimmerAnim.animateTo(1.35f, tween(150, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    impulseAnim.snapTo(1.15f)
+                    impulseAnim.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 900f))
+                }
             }
         } else if (keepVisibleMounted) {
+            wasExpandedCovering = false
             launch {
                 shimmerAnim.snapTo(1.35f)
-                shimmerAnim.animateTo(-0.35f, tween((compactCloseMs * 0.9f).toInt(), easing = FastOutSlowInEasing))
+                shimmerAnim.animateTo(-0.35f, tween(compactCloseMs, easing = FastOutSlowInEasing))
             }
             revealAnim.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
                     durationMillis = compactCloseMs,
-                    easing = FastOutSlowInEasing
+                    easing = VelvetCloseEasing
                 )
             )
             keepVisibleMounted = false
+        }
+    }
+
+    // Fire a crisp liquid pulse + diagonal light gleam whenever a new live event or mode hits an already-visible notch!
+    val activityPulseKey = remember(
+        snapshot.primaryActivity?.id,
+        isScrubVisible,
+        snapshot.calibrationPreviewMode
+    ) {
+        "${snapshot.primaryActivity?.id}_${isScrubVisible}_${snapshot.calibrationPreviewMode}"
+    }
+    var lastPulseKey by remember { mutableStateOf(activityPulseKey) }
+    LaunchedEffect(activityPulseKey) {
+        if (activityPulseKey != lastPulseKey) {
+            lastPulseKey = activityPulseKey
+            if (!isHidden && !isExpanded && !isExpandedCovering && revealAnim.value > 0.85f) {
+                launch {
+                    shimmerAnim.snapTo(-0.30f)
+                    shimmerAnim.animateTo(1.40f, tween(175, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    impulseAnim.snapTo(0.85f)
+                    impulseAnim.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 950f))
+                }
+            }
         }
     }
 
@@ -339,7 +390,69 @@ fun FalconCompactOverlayRoot(
             calibrationPreviewMode = snapshot.calibrationPreviewMode
         )
 
-        val compactWidthDp = computeCompactWidthDp(
+        // Smart Ambient Ghost Dimming: when Music, Call, Timer, Maps, Download, NetSpeed, or Always-On Idle
+        // keeps the notch open continuously, smoothly melt down to user-chosen ghost opacity after N seconds
+        // so everything behind the notch stays visible — and wake back up at 0ms on any touch or track/state change!
+        val isPersistentCompact = (activeForDisplay?.isOngoing == true) ||
+            (activeForDisplay == null && settings.visibilityMode == VisibilityMode.ALWAYS_ON)
+        var wakeInteractionTick by remember { mutableIntStateOf(0) }
+        var isAmbientDimmed by remember { mutableStateOf(false) }
+
+        val activeWakeSignature = remember(activeForDisplay) {
+            when (activeForDisplay) {
+                is IslandActivity.MusicSession -> "m_${activeForDisplay.title}_${activeForDisplay.isPlaying}"
+                is IslandActivity.ActiveCall -> "c_${activeForDisplay.id}_${activeForDisplay.isIncoming}"
+                else -> activeForDisplay?.id ?: "idle"
+            }
+        }
+
+        LaunchedEffect(
+            isPersistentCompact,
+            settings.enableAmbientDim,
+            settings.ambientDimDelaySeconds,
+            activeWakeSignature,
+            wakeInteractionTick,
+            isHidden,
+            isExpanded,
+            isExpandedCovering,
+            isScrubVisible,
+            snapshot.isCalibrationPreview
+        ) {
+            isAmbientDimmed = false
+            if (settings.enableAmbientDim &&
+                isPersistentCompact &&
+                !isHidden &&
+                !isExpanded &&
+                !isExpandedCovering &&
+                !isScrubVisible &&
+                !snapshot.isCalibrationPreview
+            ) {
+                delay(settings.ambientDimDelaySeconds.coerceIn(2, 15) * 1000L)
+                isAmbientDimmed = true
+            }
+        }
+
+        val targetAmbientDimmed = snapshot.isPreviewingAmbientDim || isAmbientDimmed
+        val ambientBlend by animateFloatAsState(
+            targetValue = if (targetAmbientDimmed) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = if (targetAmbientDimmed) 420 else 95,
+                easing = if (targetAmbientDimmed) FastOutSlowInEasing else BulletBloomEasing
+            ),
+            label = "ambientGhostBlend"
+        )
+
+        val baseCompactOpacity = if (snapshot.isGamingModeActive && !isScrubVisible && !snapshot.isCalibrationPreview) {
+            (compactOpacity * 0.76f).coerceAtLeast(0.45f)
+        } else {
+            compactOpacity
+        }
+        val targetGhostOpacity = settings.ambientDimOpacity.coerceIn(0.06f, 0.85f)
+        val effectiveCompactOpacity = baseCompactOpacity + (targetGhostOpacity - baseCompactOpacity) * ambientBlend
+        val effectiveCompactRimGlow = settings.rimGlowIntensity * (1f - 0.50f * ambientBlend)
+        val ghostContentAlpha = 1f - ambientBlend * ((1f - targetGhostOpacity) * 0.45f).coerceIn(0f, 0.52f)
+
+        val targetCompactWidthDp = computeCompactWidthDp(
             settings = settings,
             screenWidthDp = screenWidthDp,
             activeForDisplay = activeForDisplay,
@@ -347,6 +460,16 @@ fun FalconCompactOverlayRoot(
             calibrationPreviewMode = snapshot.calibrationPreviewMode,
             isScrubVisible = isScrubVisible,
             isGamingModeActive = snapshot.isGamingModeActive
+        )
+        val compactWidthDp by animateDpAsState(
+            targetValue = targetCompactWidthDp,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 1150f),
+            label = "compactWidthSpring"
+        )
+        val pressScale by animateFloatAsState(
+            targetValue = if (isNotchPressed) 0.94f else 1f,
+            animationSpec = tween(durationMillis = if (isNotchPressed) 35 else 90, easing = FastOutSlowInEasing),
+            label = "notchPressScale"
         )
         val compactHeightDp = computeCompactHeightDp(
             settings = settings,
@@ -381,12 +504,14 @@ fun FalconCompactOverlayRoot(
                         glassStyle = settings.glassStyle,
                         customNotchColorArgb = settings.customNotchColor,
                         customRimColorArgb = compactRimArgb,
-                        glassOpacity = settings.glassOpacity,
-                        rimGlowIntensity = settings.rimGlowIntensity,
+                        glassOpacity = effectiveCompactOpacity,
+                        rimGlowIntensity = effectiveCompactRimGlow,
                         elevation = 8.dp
                     ) {
                         Box(
-                            modifier = Modifier.size(compactHeightDp),
+                            modifier = Modifier
+                                .size(compactHeightDp)
+                                .graphicsLayer { alpha = ghostContentAlpha },
                             contentAlignment = Alignment.Center
                         ) {
                             SplitSecondaryBubbleContent(sec, settings)
@@ -407,51 +532,58 @@ fun FalconCompactOverlayRoot(
                         splitBubbleBlock()
                     }
 
-                LiquidMorphContainer(
-                    progressProvider = { revealAnim.value },
-                    shimmerProvider = { shimmerAnim.value },
-                    startWidthDp = cameraDropletDp,
-                    startHeightDp = cameraDropletDp.coerceAtMost(compactHeightDp),
-                    startCornerDp = cameraDropletDp * 0.5f,
-                    endCornerDp = compactCornerDp,
-                    anchorTop = false,
-                    cameraPosition = settings.cameraPosition,
-                    cameraGapWidthDp = settings.cameraGapWidth.dp,
-                    accentColor = accentColor,
-                    glassStyle = settings.glassStyle,
-                    customNotchColorArgb = compactBgArgb,
-                    customRimColorArgb = compactRimArgb,
-                    glassOpacity = if (snapshot.isGamingModeActive && !isScrubVisible && !snapshot.isCalibrationPreview) {
-                        (compactOpacity * 0.76f).coerceAtLeast(0.58f)
-                    } else {
-                        compactOpacity
-                    },
-                    rimGlowIntensity = settings.rimGlowIntensity,
-                    fadeShellAtZero = true,
-                    modifier = Modifier
-                        .width(compactWidthDp + 12.dp)
-                        .height(compactHeightDp + 6.dp)
-                        .unifiedNotchGestures(
-                            settings = settings,
-                            engine = engine,
-                            scope = scope,
-                            isExpanded = false,
-                            onSingleTapImmediate = {
-                                if (snapshot.primaryActivity != null || snapshot.isCalibrationPreview) {
-                                    engine.expand(ExpandedPanel.ACTIVE_CONTENT)
-                                } else {
-                                    expandSmartFromNotch(engine, snapshot, settings)
-                                }
-                            },
-                            onScrubMove = onScrubStartOrMove,
-                            onScrubEnd = onScrubEnd
-                        )
-                ) {
                     val contentPivotX = when (settings.cameraPosition) {
                         CameraPosition.CENTER -> 0.5f
                         CameraPosition.RIGHT -> 0.86f
                         CameraPosition.LEFT -> 0.14f
                     }
+                    LiquidMorphContainer(
+                        progressProvider = { revealAnim.value },
+                        shimmerProvider = { shimmerAnim.value },
+                        startWidthDp = cameraDropletDp,
+                        startHeightDp = cameraDropletDp.coerceAtMost(compactHeightDp),
+                        startCornerDp = cameraDropletDp * 0.5f,
+                        endCornerDp = compactCornerDp,
+                        anchorTop = false,
+                        cameraPosition = settings.cameraPosition,
+                        cameraGapWidthDp = settings.cameraGapWidth.dp,
+                        accentColor = accentColor,
+                        glassStyle = settings.glassStyle,
+                        customNotchColorArgb = compactBgArgb,
+                        customRimColorArgb = compactRimArgb,
+                        glassOpacity = effectiveCompactOpacity,
+                        rimGlowIntensity = effectiveCompactRimGlow,
+                        fadeShellAtZero = true,
+                        modifier = Modifier
+                            .width(compactWidthDp + 12.dp)
+                            .height(compactHeightDp + 6.dp)
+                            .graphicsLayer {
+                                val imp = impulseAnim.value
+                                val pScale = pressScale
+                                transformOrigin = TransformOrigin(contentPivotX, 0.5f)
+                                scaleX = (1f + 0.048f * imp) * pScale
+                                scaleY = (1f - 0.025f * imp) * (0.98f + 0.02f * pScale)
+                            }
+                            .unifiedNotchGestures(
+                                settings = settings,
+                                engine = engine,
+                                scope = scope,
+                                isExpanded = false,
+                                onPressStateChanged = { pressed ->
+                                    isNotchPressed = pressed
+                                    if (pressed) wakeInteractionTick++
+                                },
+                                onSingleTapImmediate = {
+                                    if (snapshot.primaryActivity != null || snapshot.isCalibrationPreview) {
+                                        engine.expand(ExpandedPanel.ACTIVE_CONTENT)
+                                    } else {
+                                        expandSmartFromNotch(engine, snapshot, settings)
+                                    }
+                                },
+                                onScrubMove = onScrubStartOrMove,
+                                onScrubEnd = onScrubEnd
+                            )
+                    ) {
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
                         Box(
                             modifier = Modifier
@@ -462,7 +594,7 @@ fun FalconCompactOverlayRoot(
                                     // Pull both left and right wings cleanly into the camera hole when closing,
                                     // and bloom symmetrically outward from the camera hole when opening!
                                     transformOrigin = TransformOrigin(contentPivotX, 0.5f)
-                                    alpha = ((r - 0.16f) / 0.56f).coerceIn(0f, 1f)
+                                    alpha = (((r - 0.16f) / 0.56f).coerceIn(0f, 1f)) * ghostContentAlpha
                                     scaleX = 0.42f + 0.58f * r
                                     scaleY = 0.74f + 0.26f * r
                                 },
@@ -738,6 +870,7 @@ fun FalconExpandedOverlayRoot(
 
     val expandAnim = remember { Animatable(if (isExpanded) 1f else 0f) }
     val shimmerAnim = remember { Animatable(-0.5f) }
+    val cardImpulseAnim = remember { Animatable(0f) }
 
     val compactIsEmptyNow = !snapshot.isCalibrationPreview &&
         snapshot.primaryActivity == null &&
@@ -746,9 +879,9 @@ fun FalconExpandedOverlayRoot(
 
     val currentOpenedFromHidden = lastNonExpandedWasHidden || compactIsEmptyNow
     val rocketStartFrac = when (settings.animationSpeedPreset) {
-        AnimationSpeedPreset.BULLET -> if (currentOpenedFromHidden) 0.60f else 0.64f
-        AnimationSpeedPreset.FAST -> if (currentOpenedFromHidden) 0.50f else 0.56f
-        AnimationSpeedPreset.SMOOTH -> if (currentOpenedFromHidden) 0.38f else 0.44f
+        AnimationSpeedPreset.BULLET -> if (currentOpenedFromHidden) 0.08f else 0.10f
+        AnimationSpeedPreset.FAST -> if (currentOpenedFromHidden) 0.06f else 0.08f
+        AnimationSpeedPreset.SMOOTH -> if (currentOpenedFromHidden) 0.04f else 0.06f
     }
 
     LaunchedEffect(isExpanded) {
@@ -763,21 +896,28 @@ fun FalconExpandedOverlayRoot(
             }
             keepExpandedMounted = true
             onExpandedOpenVisible()
-            if (settings.animationSpeedPreset == AnimationSpeedPreset.SMOOTH &&
-                settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.EDITORIAL_MONO &&
+            val expandOpenMs = when (settings.animationSpeedPreset) {
+                AnimationSpeedPreset.BULLET -> 150
+                AnimationSpeedPreset.FAST -> 195
+                AnimationSpeedPreset.SMOOTH -> 255
+            }
+            if (settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.EDITORIAL_MONO &&
                 settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.MINIMAL_FLAT
             ) {
                 launch {
-                    shimmerAnim.snapTo(-0.35f)
-                    shimmerAnim.animateTo(1.45f, tween(75, easing = FastOutSlowInEasing))
+                    shimmerAnim.snapTo(-0.32f)
+                    shimmerAnim.animateTo(
+                        targetValue = 1.42f,
+                        animationSpec = tween(durationMillis = expandOpenMs + 45, easing = FastOutSlowInEasing)
+                    )
                 }
             } else {
                 shimmerAnim.snapTo(-0.5f)
             }
-            val expandOpenMs = when (settings.animationSpeedPreset) {
-                AnimationSpeedPreset.BULLET -> 48
-                AnimationSpeedPreset.FAST -> 70
-                AnimationSpeedPreset.SMOOTH -> 105
+            launch {
+                cardImpulseAnim.snapTo(0f)
+                cardImpulseAnim.animateTo(1f, tween((expandOpenMs * 0.52f).toInt().coerceAtLeast(55), easing = BulletBloomEasing))
+                cardImpulseAnim.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 850f))
             }
             expandAnim.animateTo(
                 targetValue = 1f,
@@ -793,19 +933,21 @@ fun FalconExpandedOverlayRoot(
             onExpandedCloseStarted()
             var finishedNotified = false
             try {
-                if (settings.animationSpeedPreset == AnimationSpeedPreset.SMOOTH &&
-                    settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.EDITORIAL_MONO &&
+                val expandCloseMs = when (settings.animationSpeedPreset) {
+                    AnimationSpeedPreset.BULLET -> 128
+                    AnimationSpeedPreset.FAST -> 165
+                    AnimationSpeedPreset.SMOOTH -> 215
+                }
+                if (settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.EDITORIAL_MONO &&
                     settings.expandedCardStyle != com.falcon.notch.data.ExpandedCardStyle.MINIMAL_FLAT
                 ) {
                     launch {
-                        shimmerAnim.snapTo(1.35f)
-                        shimmerAnim.animateTo(-0.35f, tween(55, easing = FastOutSlowInEasing))
+                        shimmerAnim.snapTo(1.32f)
+                        shimmerAnim.animateTo(
+                            targetValue = -0.32f,
+                            animationSpec = tween(durationMillis = expandCloseMs, easing = FastOutSlowInEasing)
+                        )
                     }
-                }
-                val expandCloseMs = when (settings.animationSpeedPreset) {
-                    AnimationSpeedPreset.BULLET -> 42
-                    AnimationSpeedPreset.FAST -> 60
-                    AnimationSpeedPreset.SMOOTH -> 90
                 }
                 expandAnim.animateTo(
                     targetValue = 0f,
@@ -942,6 +1084,12 @@ fun FalconExpandedOverlayRoot(
                 .width(expandedWidthDp + 16.dp)
                 .wrapContentHeight()
                 .heightIn(min = expandedMinH, max = expandedMaxH)
+                .graphicsLayer {
+                    val cImp = cardImpulseAnim.value
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    scaleX = 1f + 0.018f * cImp
+                    scaleY = 1f + 0.024f * cImp
+                }
                 .expandedSwipeUpToCollapse(engine = engine)
         ) {
             val camCloseW = (settings.cameraGapWidth + 48f).coerceIn(72f, 104f).dp
@@ -958,10 +1106,10 @@ fun FalconExpandedOverlayRoot(
                             val e = renderExpandProgress.coerceIn(0f, 1f)
                             // Anchor scaling right at the camera punch-hole (top-center) so content pours straight out of the lens!
                             transformOrigin = TransformOrigin(0.5f, 0f)
-                            alpha = ((e - 0.14f) / 0.24f).coerceIn(0f, 1f)
-                            translationY = (1f - e) * -2f
-                            scaleX = 0.96f + 0.04f * e
-                            scaleY = 0.94f + 0.06f * e
+                            alpha = ((e - 0.22f) / 0.48f).coerceIn(0f, 1f)
+                            translationY = -(1f - e) * 10.dp.toPx()
+                            scaleX = 0.88f + 0.12f * e
+                            scaleY = 0.84f + 0.16f * e
                         }
                 ) {
                     ExpandedCardContent(
@@ -1224,12 +1372,14 @@ private fun Modifier.unifiedNotchGestures(
     engine: IslandStateEngine,
     scope: CoroutineScope,
     isExpanded: Boolean,
+    onPressStateChanged: (Boolean) -> Unit = {},
     onSingleTapImmediate: () -> Unit,
     onScrubMove: (isVolume: Boolean, fraction: Float, percent: Int) -> Unit,
     onScrubEnd: () -> Unit
 ): Modifier {
     val latestSettings by rememberUpdatedState(settings)
     val latestExpanded by rememberUpdatedState(isExpanded)
+    val latestPressChanged by rememberUpdatedState(onPressStateChanged)
     val latestTap by rememberUpdatedState(onSingleTapImmediate)
     val latestScrubMove by rememberUpdatedState(onScrubMove)
     val latestScrubEnd by rememberUpdatedState(onScrubEnd)
@@ -1242,14 +1392,30 @@ private fun Modifier.unifiedNotchGestures(
     var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
 
     return this.pointerInput(scrubSpanPx, dismissThresholdPx) {
-        val tapMaxSlopPx = with(density) { 12.dp.toPx() }
-        val downCancelPx = with(density) { 8.dp.toPx() }
+        val tapMaxSlopPx = with(density) { 14.dp.toPx() }
+        val downCancelPx = with(density) { 10.dp.toPx() }
         val dragThreshold = viewConfiguration.touchSlop.coerceAtLeast(with(density) { 14.dp.toPx() })
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (latestExpanded) return@awaitEachGesture
 
             val cfgAtDown = latestSettings
+            val noSecondaryGestures = !cfgAtDown.enableGestures || (
+                cfgAtDown.longPressAction == LongPressAction.NONE &&
+                    cfgAtDown.swipeAction == SwipeGestureAction.NONE &&
+                    cfgAtDown.doubleTapAction == DoubleTapAction.NONE
+                )
+            if (noSecondaryGestures) {
+                down.consume()
+                engine.systemBridge?.triggerHaptic(false)
+                latestTap()
+                return@awaitEachGesture
+            }
+
+            // Instant 0ms physical squish + crisp micro-tick on finger contact!
+            latestPressChanged(true)
+            engine.systemBridge?.triggerHaptic(false)
+
             var totalX = 0f
             var totalY = 0f
             // 0 = undecided/stationary tap, 1 = horizontal scrub, 2 = swipe up dismiss, 3 = cancelled (pull-down / off-tap drag)
@@ -1263,95 +1429,105 @@ private fun Modifier.unifiedNotchGestures(
                     val cfg = latestSettings
                     if (cfg.enableGestures && cfg.longPressAction != LongPressAction.NONE && axisLocked == 0) {
                         longPressed = true
+                        latestPressChanged(false)
                         triggerLongPressAction(cfg, engine)
                     }
                 }
             } else null
 
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) {
-                    longPressJob?.cancel()
-                    if (axisLocked == 1) {
-                        latestScrubEnd()
-                    } else if (
-                        axisLocked == 0 &&
-                        !longPressed &&
-                        abs(totalX) <= tapMaxSlopPx &&
-                        abs(totalY) <= tapMaxSlopPx &&
-                        totalY <= downCancelPx
-                    ) {
-                        change.consume()
-                        val cfg = latestSettings
-                        val hasDoubleTap = cfg.enableGestures && cfg.doubleTapAction != DoubleTapAction.NONE
-                        if (!hasDoubleTap) {
-                            latestTap()
-                        } else {
-                            val now = System.currentTimeMillis()
-                            if (now - lastTapMs <= 90L) {
-                                pendingSingleTapJob?.cancel()
-                                lastTapMs = 0L
-                                triggerDoubleTapAction(cfg, engine, latestTap)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        longPressJob?.cancel()
+                        latestPressChanged(false)
+                        if (axisLocked == 1) {
+                            latestScrubEnd()
+                        } else if (
+                            axisLocked == 0 &&
+                            !longPressed &&
+                            abs(totalX) <= tapMaxSlopPx &&
+                            abs(totalY) <= tapMaxSlopPx &&
+                            totalY <= downCancelPx
+                        ) {
+                            change.consume()
+                            val cfg = latestSettings
+                            val hasDoubleTap = cfg.enableGestures && cfg.doubleTapAction != DoubleTapAction.NONE
+                            if (!hasDoubleTap) {
+                                latestTap()
                             } else {
-                                lastTapMs = now
-                                pendingSingleTapJob?.cancel()
-                                pendingSingleTapJob = scope.launch {
-                                    delay(90L)
-                                    latestTap()
+                                val now = System.currentTimeMillis()
+                                if (now - lastTapMs <= 90L) {
+                                    pendingSingleTapJob?.cancel()
+                                    lastTapMs = 0L
+                                    triggerDoubleTapAction(cfg, engine, latestTap)
+                                } else {
+                                    lastTapMs = now
+                                    pendingSingleTapJob?.cancel()
+                                    pendingSingleTapJob = scope.launch {
+                                        delay(90L)
+                                        latestTap()
+                                    }
                                 }
                             }
                         }
+                        break
                     }
-                    break
-                }
 
-                val delta = change.positionChange()
-                totalX += delta.x
-                totalY += delta.y
+                    val delta = change.positionChange()
+                    totalX += delta.x
+                    totalY += delta.y
 
-                if (axisLocked == 0 && !longPressed) {
-                    if (totalY > downCancelPx) {
-                        // User is pulling DOWN (e.g. system notification shade from the top): never trigger tap or side swipe!
-                        longPressJob?.cancel()
-                        axisLocked = 3
-                    } else if (abs(totalX) > dragThreshold || abs(totalY) > dragThreshold) {
-                        longPressJob?.cancel()
-                        val cfg = latestSettings
-                        if (abs(totalX) > abs(totalY) * 1.45f && cfg.enableGestures && cfg.swipeAction != SwipeGestureAction.NONE) {
-                            axisLocked = 1
-                            change.consume()
-                            val isVol = cfg.swipeAction == SwipeGestureAction.VOLUME
-                            scrubFraction = if (isVol) {
-                                engine.systemBridge?.getCurrentVolumeFraction() ?: 0.5f
-                            } else {
-                                engine.systemBridge?.getCurrentBrightnessFraction() ?: 0.5f
-                            }
-                            latestScrubMove(isVol, scrubFraction, (scrubFraction * 100).toInt())
-                        } else if (totalY < -dragThreshold && abs(totalY) > abs(totalX) * 1.3f) {
-                            axisLocked = 2
-                        } else {
+                    if (axisLocked == 0 && !longPressed) {
+                        if (totalY > downCancelPx) {
+                            // User is pulling DOWN (e.g. system notification shade from the top): never trigger tap or side swipe!
+                            longPressJob?.cancel()
+                            latestPressChanged(false)
                             axisLocked = 3
+                        } else if (abs(totalX) > dragThreshold || abs(totalY) > dragThreshold) {
+                            longPressJob?.cancel()
+                            latestPressChanged(false)
+                            val cfg = latestSettings
+                            if (abs(totalX) > abs(totalY) * 1.45f && cfg.enableGestures && cfg.swipeAction != SwipeGestureAction.NONE) {
+                                axisLocked = 1
+                                change.consume()
+                                val isVol = cfg.swipeAction == SwipeGestureAction.VOLUME
+                                scrubFraction = if (isVol) {
+                                    engine.systemBridge?.getCurrentVolumeFraction() ?: 0.5f
+                                } else {
+                                    engine.systemBridge?.getCurrentBrightnessFraction() ?: 0.5f
+                                }
+                                latestScrubMove(isVol, scrubFraction, (scrubFraction * 100).toInt())
+                            } else if (totalY < -dragThreshold && abs(totalY) > abs(totalX) * 1.3f) {
+                                axisLocked = 2
+                            } else {
+                                axisLocked = 3
+                            }
                         }
                     }
-                }
 
-                if (axisLocked == 1) {
-                    change.consume()
-                    val cfg = latestSettings
-                    val isVol = cfg.swipeAction == SwipeGestureAction.VOLUME
-                    scrubFraction = (scrubFraction + (delta.x / scrubSpanPx)).coerceIn(0f, 1f)
-                    val pct = if (isVol) {
-                        engine.systemBridge?.setVolumeFraction(scrubFraction) ?: (scrubFraction * 100).toInt()
-                    } else {
-                        engine.systemBridge?.setBrightnessFraction(scrubFraction) ?: (scrubFraction * 100).toInt()
+                    if (axisLocked == 1) {
+                        change.consume()
+                        val cfg = latestSettings
+                        val isVol = cfg.swipeAction == SwipeGestureAction.VOLUME
+                        scrubFraction = (scrubFraction + (delta.x / scrubSpanPx)).coerceIn(0f, 1f)
+                        val pct = if (isVol) {
+                            engine.systemBridge?.setVolumeFraction(scrubFraction) ?: (scrubFraction * 100).toInt()
+                        } else {
+                            engine.systemBridge?.setBrightnessFraction(scrubFraction) ?: (scrubFraction * 100).toInt()
+                        }
+                        latestScrubMove(isVol, scrubFraction, pct)
+                    } else if (axisLocked == 2 && totalY < -dismissThresholdPx) {
+                        change.consume()
+                        latestPressChanged(false)
+                        engine.dismissCurrentOrCollapse()
+                        break
                     }
-                    latestScrubMove(isVol, scrubFraction, pct)
-                } else if (axisLocked == 2 && totalY < -dismissThresholdPx) {
-                    change.consume()
-                    engine.dismissCurrentOrCollapse()
-                    break
                 }
+            } finally {
+                longPressJob?.cancel()
+                latestPressChanged(false)
             }
         }
     }

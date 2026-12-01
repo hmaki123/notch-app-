@@ -394,6 +394,12 @@ interface FalconStrings {
     val globalNotchBgLabel: String
     val globalNotchRimLabel: String
     val globalGlassHint: String
+    val ambientGhostTitle: String
+    val ambientGhostSubtitle: String
+    val ambientGhostToggle: String
+    val ambientGhostOpacityLabel: String
+    val ambientGhostDelayLabel: String
+    val ambientGhostPreviewBtn: String
 }
 
 object ArabicStrings : FalconStrings {
@@ -771,6 +777,12 @@ object ArabicStrings : FalconStrings {
     override val globalNotchBgLabel: String = "لون الزجاج"
     override val globalNotchRimLabel: String = "إطار الزجاج"
     override val globalGlassHint: String = "كل تعديل بيظهر لايف فوراً في المعاينة فوق"
+    override val ambientGhostTitle: String = "الشفافية الذكية (المزيكا والمكالمات)"
+    override val ambientGhostSubtitle: String = "يخلي النوتش شفاف جداً بعد ثواني في المزيكا والمكالمات عشان يبيّن اللي وراه — ويرجع كامل فوراً باللمس"
+    override val ambientGhostToggle: String = "تخفيف الشفافية تلقائياً وقت الثبات"
+    override val ambientGhostOpacityLabel: String = "درجة الشفافية وقت الثبات"
+    override val ambientGhostDelayLabel: String = "تخفيف الشفافية بعد"
+    override val ambientGhostPreviewBtn: String = "معاينة الخفوت"
 }
 
 object EnglishStrings : FalconStrings {
@@ -1148,6 +1160,12 @@ object EnglishStrings : FalconStrings {
     override val globalNotchBgLabel: String = "Glass Fill"
     override val globalNotchRimLabel: String = "Glass Rim"
     override val globalGlassHint: String = "Every edit updates the live preview above instantly"
+    override val ambientGhostTitle: String = "Smart Ghost Mode (Music & Calls)"
+    override val ambientGhostSubtitle: String = "Auto-dims the open notch during Music, Calls & Timers to reveal apps behind — wakes at 0ms on touch"
+    override val ambientGhostToggle: String = "Auto-Dim Persistent Notch"
+    override val ambientGhostOpacityLabel: String = "Ghost Opacity Level"
+    override val ambientGhostDelayLabel: String = "Dim After"
+    override val ambientGhostPreviewBtn: String = "Preview Ghost"
 }
 
 fun stringsFor(language: AppLanguage): FalconStrings =

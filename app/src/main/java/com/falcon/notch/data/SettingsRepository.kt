@@ -49,6 +49,9 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         val GLASS_STYLE = stringPreferencesKey("glass_style")
         val CUSTOM_NOTCH_COLOR = longPreferencesKey("custom_notch_color")
         val CUSTOM_RIM_COLOR = longPreferencesKey("custom_rim_color")
+        val ENABLE_AMBIENT_DIM = booleanPreferencesKey("enable_ambient_dim")
+        val AMBIENT_DIM_OPACITY = floatPreferencesKey("ambient_dim_opacity")
+        val AMBIENT_DIM_DELAY_SECONDS = intPreferencesKey("ambient_dim_delay_seconds")
         val IDLE_ACCENT_COLOR = longPreferencesKey("idle_accent_color")
         val IDLE_TEXT_COLOR = longPreferencesKey("idle_text_color")
         val IDLE_OPACITY = floatPreferencesKey("idle_opacity")
@@ -223,6 +226,9 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
             glassStyle = prefs[Keys.GLASS_STYLE]?.let { runCatching { GlassStyle.valueOf(it) }.getOrNull() } ?: d.glassStyle,
             customNotchColor = prefs[Keys.CUSTOM_NOTCH_COLOR] ?: d.customNotchColor,
             customRimColor = prefs[Keys.CUSTOM_RIM_COLOR] ?: d.customRimColor,
+            enableAmbientDim = prefs[Keys.ENABLE_AMBIENT_DIM] ?: d.enableAmbientDim,
+            ambientDimOpacity = prefs[Keys.AMBIENT_DIM_OPACITY] ?: d.ambientDimOpacity,
+            ambientDimDelaySeconds = prefs[Keys.AMBIENT_DIM_DELAY_SECONDS] ?: d.ambientDimDelaySeconds,
             idleAccentColor = prefs[Keys.IDLE_ACCENT_COLOR] ?: d.idleAccentColor,
             idleTextColor = prefs[Keys.IDLE_TEXT_COLOR] ?: d.idleTextColor,
             idleOpacity = prefs[Keys.IDLE_OPACITY] ?: d.idleOpacity,
@@ -345,6 +351,9 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         putIfChanged(Keys.GLASS_STYLE, old.glassStyle.name, next.glassStyle.name)
         putIfChanged(Keys.CUSTOM_NOTCH_COLOR, old.customNotchColor, next.customNotchColor)
         putIfChanged(Keys.CUSTOM_RIM_COLOR, old.customRimColor, next.customRimColor)
+        putIfChanged(Keys.ENABLE_AMBIENT_DIM, old.enableAmbientDim, next.enableAmbientDim)
+        putIfChanged(Keys.AMBIENT_DIM_OPACITY, old.ambientDimOpacity, next.ambientDimOpacity)
+        putIfChanged(Keys.AMBIENT_DIM_DELAY_SECONDS, old.ambientDimDelaySeconds, next.ambientDimDelaySeconds)
         putIfChanged(Keys.IDLE_ACCENT_COLOR, old.idleAccentColor, next.idleAccentColor)
         putIfChanged(Keys.IDLE_TEXT_COLOR, old.idleTextColor, next.idleTextColor)
         putIfChanged(Keys.IDLE_OPACITY, old.idleOpacity, next.idleOpacity)

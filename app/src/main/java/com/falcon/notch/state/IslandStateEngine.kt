@@ -192,6 +192,9 @@ class IslandStateEngine(
                 glassStyle = d.glassStyle,
                 customNotchColor = d.customNotchColor,
                 customRimColor = d.customRimColor,
+                enableAmbientDim = d.enableAmbientDim,
+                ambientDimOpacity = d.ambientDimOpacity,
+                ambientDimDelaySeconds = d.ambientDimDelaySeconds,
                 idleAccentColor = d.idleAccentColor,
                 idleTextColor = d.idleTextColor,
                 idleOpacity = d.idleOpacity,
@@ -317,12 +320,17 @@ class IslandStateEngine(
         _snapshot.update {
             it.copy(
                 isCalibrationPreview = enabled,
+                isPreviewingAmbientDim = if (!enabled) false else it.isPreviewingAmbientDim,
                 calibrationPreviewMode = mode ?: it.calibrationPreviewMode,
                 calibrationCardSampleKind = cardSampleKind?.coerceIn(0, 7) ?: it.calibrationCardSampleKind
             )
         }
         recomputeState()
         scheduleExpandedAutoCloseIfEligible()
+    }
+
+    fun setPreviewAmbientDim(previewing: Boolean) {
+        _snapshot.update { it.copy(isPreviewingAmbientDim = previewing) }
     }
 
     fun setCalibrationPreviewMode(mode: CalibrationPreviewMode) {
