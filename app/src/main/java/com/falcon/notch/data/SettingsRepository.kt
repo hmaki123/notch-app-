@@ -86,6 +86,14 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         val EXPANDED_ICON_FRAME_STYLE = stringPreferencesKey("expanded_icon_frame_style")
         val EXPANDED_CONTENT_OFFSET_X = floatPreferencesKey("expanded_content_offset_x")
         val EXPANDED_CONTENT_OFFSET_Y = floatPreferencesKey("expanded_content_offset_y")
+        val CALL_ACCENT_COLOR = longPreferencesKey("call_accent_color")
+        val CALL_DECLINE_COLOR = longPreferencesKey("call_decline_color")
+        val CALL_TEXT_COLOR = longPreferencesKey("call_text_color")
+        val TIMER_ACCENT_COLOR = longPreferencesKey("timer_accent_color")
+        val POCKET_ACCENT_COLOR = longPreferencesKey("pocket_accent_color")
+        val NAV_ACCENT_COLOR = longPreferencesKey("nav_accent_color")
+        val DOWNLOAD_ACCENT_COLOR = longPreferencesKey("download_accent_color")
+        val SYSTEM_POPUP_ACCENT_COLOR = longPreferencesKey("system_popup_accent_color")
         val SAVED_THEMES_JSON = stringPreferencesKey("saved_themes_json")
         val ENABLE_HAPTICS = booleanPreferencesKey("enable_haptics")
         val ANIMATION_SPEED_PRESET = stringPreferencesKey("animation_speed_preset")
@@ -137,6 +145,7 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         val BANK_SAFE_MODE = booleanPreferencesKey("bank_safe_mode")
         val MIGRATED_CAMERA_MORPH_V2 = booleanPreferencesKey("migrated_camera_morph_v2")
         val MIGRATED_SILKY_GLASS_ROCKET_V3 = booleanPreferencesKey("migrated_silky_glass_rocket_v3")
+        val MIGRATED_FROSTED_SATIN_GLASS_V4 = booleanPreferencesKey("migrated_frosted_satin_glass_v4")
     }
 
     override val settingsFlow: Flow<NotchSettings> = context.settingsDataStore.data
@@ -153,16 +162,24 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
                 prefs[Keys.MIGRATED_CAMERA_MORPH_V2] = true
             }
             if (prefs[Keys.MIGRATED_SILKY_GLASS_ROCKET_V3] != true) {
-                prefs[Keys.GLASS_OPACITY] = 0.76f
+                prefs[Keys.ANIMATION_SPEED_PRESET] = AnimationSpeedPreset.BULLET.name
+                prefs[Keys.MIGRATED_SILKY_GLASS_ROCKET_V3] = true
+            }
+            if (prefs[Keys.MIGRATED_FROSTED_SATIN_GLASS_V4] != true) {
+                prefs[Keys.GLASS_OPACITY] = 0.65f
+                prefs[Keys.CUSTOM_NOTCH_COLOR] = 0xFF151B28L
+                prefs[Keys.CUSTOM_RIM_COLOR] = 0L
+                prefs[Keys.EXPANDED_CARD_BG_COLOR] = 0L
+                prefs[Keys.EXPANDED_CARD_RIM_COLOR] = 0L
                 prefs[Keys.IDLE_OPACITY] = -1f
                 prefs[Keys.NOTIF_OPACITY] = -1f
                 prefs[Keys.MUSIC_OPACITY] = -1f
                 prefs[Keys.EXPANDED_CARD_OPACITY] = -1f
-                prefs[Keys.RIM_GLOW_INTENSITY] = 0.78f
+                prefs[Keys.RIM_GLOW_INTENSITY] = 0.82f
                 prefs[Keys.GLASS_STYLE] = GlassStyle.OBSIDIAN_DARK.name
                 prefs[Keys.EXPANDED_CARD_STYLE] = ExpandedCardStyle.LIQUID_GLASS.name
                 prefs[Keys.ANIMATION_SPEED_PRESET] = AnimationSpeedPreset.BULLET.name
-                prefs[Keys.MIGRATED_SILKY_GLASS_ROCKET_V3] = true
+                prefs[Keys.MIGRATED_FROSTED_SATIN_GLASS_V4] = true
             }
         }
     }
@@ -243,6 +260,14 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
             expandedIconFrameStyle = enumPref(prefs, Keys.EXPANDED_ICON_FRAME_STYLE, d.expandedIconFrameStyle),
             expandedContentOffsetX = prefs[Keys.EXPANDED_CONTENT_OFFSET_X] ?: d.expandedContentOffsetX,
             expandedContentOffsetY = prefs[Keys.EXPANDED_CONTENT_OFFSET_Y] ?: d.expandedContentOffsetY,
+            callAccentColor = prefs[Keys.CALL_ACCENT_COLOR] ?: d.callAccentColor,
+            callDeclineColor = prefs[Keys.CALL_DECLINE_COLOR] ?: d.callDeclineColor,
+            callTextColor = prefs[Keys.CALL_TEXT_COLOR] ?: d.callTextColor,
+            timerAccentColor = prefs[Keys.TIMER_ACCENT_COLOR] ?: d.timerAccentColor,
+            pocketAccentColor = prefs[Keys.POCKET_ACCENT_COLOR] ?: d.pocketAccentColor,
+            navAccentColor = prefs[Keys.NAV_ACCENT_COLOR] ?: d.navAccentColor,
+            downloadAccentColor = prefs[Keys.DOWNLOAD_ACCENT_COLOR] ?: d.downloadAccentColor,
+            systemPopupAccentColor = prefs[Keys.SYSTEM_POPUP_ACCENT_COLOR] ?: d.systemPopupAccentColor,
             savedThemesJson = prefs[Keys.SAVED_THEMES_JSON] ?: d.savedThemesJson,
             enableHaptics = prefs[Keys.ENABLE_HAPTICS] ?: d.enableHaptics,
             animationSpeedPreset = prefs[Keys.ANIMATION_SPEED_PRESET]?.let { runCatching { AnimationSpeedPreset.valueOf(it) }.getOrNull() } ?: d.animationSpeedPreset,
@@ -357,6 +382,14 @@ class SettingsRepository(private val context: Context) : SettingsStorage {
         putIfChanged(Keys.EXPANDED_ICON_FRAME_STYLE, old.expandedIconFrameStyle.name, next.expandedIconFrameStyle.name)
         putIfChanged(Keys.EXPANDED_CONTENT_OFFSET_X, old.expandedContentOffsetX, next.expandedContentOffsetX)
         putIfChanged(Keys.EXPANDED_CONTENT_OFFSET_Y, old.expandedContentOffsetY, next.expandedContentOffsetY)
+        putIfChanged(Keys.CALL_ACCENT_COLOR, old.callAccentColor, next.callAccentColor)
+        putIfChanged(Keys.CALL_DECLINE_COLOR, old.callDeclineColor, next.callDeclineColor)
+        putIfChanged(Keys.CALL_TEXT_COLOR, old.callTextColor, next.callTextColor)
+        putIfChanged(Keys.TIMER_ACCENT_COLOR, old.timerAccentColor, next.timerAccentColor)
+        putIfChanged(Keys.POCKET_ACCENT_COLOR, old.pocketAccentColor, next.pocketAccentColor)
+        putIfChanged(Keys.NAV_ACCENT_COLOR, old.navAccentColor, next.navAccentColor)
+        putIfChanged(Keys.DOWNLOAD_ACCENT_COLOR, old.downloadAccentColor, next.downloadAccentColor)
+        putIfChanged(Keys.SYSTEM_POPUP_ACCENT_COLOR, old.systemPopupAccentColor, next.systemPopupAccentColor)
         putIfChanged(Keys.SAVED_THEMES_JSON, old.savedThemesJson, next.savedThemesJson)
         putIfChanged(Keys.ENABLE_HAPTICS, old.enableHaptics, next.enableHaptics)
         putIfChanged(Keys.ANIMATION_SPEED_PRESET, old.animationSpeedPreset.name, next.animationSpeedPreset.name)

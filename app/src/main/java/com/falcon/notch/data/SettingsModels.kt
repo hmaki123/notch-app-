@@ -68,7 +68,12 @@ enum class AnimationSpeedPreset {
 enum class CalibrationPreviewMode {
     PILL_RING,
     NOTIFICATION_PILL,
-    MUSIC_PILL
+    MUSIC_PILL,
+    CALL_PILL,
+    TIMER_PILL,
+    NAV_PILL,
+    DOWNLOAD_PILL,
+    SYSTEM_PILL
 }
 
 enum class MusicWaveStyle {
@@ -129,10 +134,10 @@ data class NotchSettings(
     val cameraGapWidth: Float = 34f,
     val cameraPosition: CameraPosition = CameraPosition.CENTER,
     val cornerRadiusPercent: Int = 50,
-    val glassOpacity: Float = 0.76f,
-    val rimGlowIntensity: Float = 0.78f,
+    val glassOpacity: Float = 0.65f,
+    val rimGlowIntensity: Float = 0.82f,
     val glassStyle: GlassStyle = GlassStyle.OBSIDIAN_DARK,
-    val customNotchColor: Long = 0xFF000000L,
+    val customNotchColor: Long = 0xFF151B28L,
     val customRimColor: Long = 0L,
 
     // Per-Mode Color, Rim, Shape, Size, Offset & Opacity Overrides (0L / <0f = follow base/auto)
@@ -176,6 +181,16 @@ data class NotchSettings(
     val expandedIconFrameStyle: IconFrameStyle = IconFrameStyle.SQUIRCLE,
     val expandedContentOffsetX: Float = 0f,
     val expandedContentOffsetY: Float = 0f,
+
+    // Per-Feature Accent & Text Color Overrides (0L = smart auto color)
+    val callAccentColor: Long = 0L,
+    val callDeclineColor: Long = 0L,
+    val callTextColor: Long = 0L,
+    val timerAccentColor: Long = 0L,
+    val pocketAccentColor: Long = 0L,
+    val navAccentColor: Long = 0L,
+    val downloadAccentColor: Long = 0L,
+    val systemPopupAccentColor: Long = 0L,
 
     val savedThemesJson: String = "[]",
 

@@ -15,10 +15,10 @@ data class DesignThemeSpec(
     val isBuiltIn: Boolean = false,
     val glassStyle: GlassStyle = GlassStyle.OBSIDIAN_DARK,
     val expandedCardStyle: ExpandedCardStyle = ExpandedCardStyle.LIQUID_GLASS,
-    val customNotchColor: Long = 0xFF000000L,
+    val customNotchColor: Long = 0xFF151B28L,
     val customRimColor: Long = 0L,
-    val glassOpacity: Float = 0.76f,
-    val rimGlowIntensity: Float = 0.78f,
+    val glassOpacity: Float = 0.65f,
+    val rimGlowIntensity: Float = 0.82f,
     val cornerRadiusPercent: Int = 50,
     val expandedCornerRadius: Int = 24,
     val idleAccentColor: Long = 0L,
@@ -57,7 +57,15 @@ data class DesignThemeSpec(
     val expandedCardOpacity: Float = -1f,
     val expandedIconFrameStyle: IconFrameStyle = IconFrameStyle.SQUIRCLE,
     val expandedContentOffsetX: Float = 0f,
-    val expandedContentOffsetY: Float = 0f
+    val expandedContentOffsetY: Float = 0f,
+    val callAccentColor: Long = 0L,
+    val callDeclineColor: Long = 0L,
+    val callTextColor: Long = 0L,
+    val timerAccentColor: Long = 0L,
+    val pocketAccentColor: Long = 0L,
+    val navAccentColor: Long = 0L,
+    val downloadAccentColor: Long = 0L,
+    val systemPopupAccentColor: Long = 0L
 ) {
     fun previewDots(): Triple<Long, Long, Long> {
         val bg = customNotchColor
@@ -111,7 +119,15 @@ data class DesignThemeSpec(
         expandedCardOpacity = expandedCardOpacity,
         expandedIconFrameStyle = expandedIconFrameStyle,
         expandedContentOffsetX = expandedContentOffsetX,
-        expandedContentOffsetY = expandedContentOffsetY
+        expandedContentOffsetY = expandedContentOffsetY,
+        callAccentColor = callAccentColor,
+        callDeclineColor = callDeclineColor,
+        callTextColor = callTextColor,
+        timerAccentColor = timerAccentColor,
+        pocketAccentColor = pocketAccentColor,
+        navAccentColor = navAccentColor,
+        downloadAccentColor = downloadAccentColor,
+        systemPopupAccentColor = systemPopupAccentColor
     )
 
     fun toJsonString(): String = buildString {
@@ -164,7 +180,15 @@ data class DesignThemeSpec(
         num("expandedCardOpacity", expandedCardOpacity)
         str("expandedIconFrameStyle", expandedIconFrameStyle.name)
         num("expandedContentOffsetX", expandedContentOffsetX)
-        append("\"expandedContentOffsetY\":").append(expandedContentOffsetY)
+        num("expandedContentOffsetY", expandedContentOffsetY)
+        num("callAccentColor", callAccentColor)
+        num("callDeclineColor", callDeclineColor)
+        num("callTextColor", callTextColor)
+        num("timerAccentColor", timerAccentColor)
+        num("pocketAccentColor", pocketAccentColor)
+        num("navAccentColor", navAccentColor)
+        num("downloadAccentColor", downloadAccentColor)
+        append("\"systemPopupAccentColor\":").append(systemPopupAccentColor)
         append('}')
     }
 
@@ -222,7 +246,15 @@ data class DesignThemeSpec(
             expandedCardOpacity = settings.expandedCardOpacity,
             expandedIconFrameStyle = settings.expandedIconFrameStyle,
             expandedContentOffsetX = settings.expandedContentOffsetX,
-            expandedContentOffsetY = settings.expandedContentOffsetY
+            expandedContentOffsetY = settings.expandedContentOffsetY,
+            callAccentColor = settings.callAccentColor,
+            callDeclineColor = settings.callDeclineColor,
+            callTextColor = settings.callTextColor,
+            timerAccentColor = settings.timerAccentColor,
+            pocketAccentColor = settings.pocketAccentColor,
+            navAccentColor = settings.navAccentColor,
+            downloadAccentColor = settings.downloadAccentColor,
+            systemPopupAccentColor = settings.systemPopupAccentColor
         )
 
         private inline fun <reified E : Enum<E>> enumOrDefault(raw: String?, fallback: E): E =
@@ -382,7 +414,15 @@ data class DesignThemeSpec(
                         expandedCardOpacity = flt("expandedCardOpacity", -1f),
                         expandedIconFrameStyle = enumOrDefault(m["expandedIconFrameStyle"], IconFrameStyle.SQUIRCLE),
                         expandedContentOffsetX = flt("expandedContentOffsetX", 0f),
-                        expandedContentOffsetY = flt("expandedContentOffsetY", 0f)
+                        expandedContentOffsetY = flt("expandedContentOffsetY", 0f),
+                        callAccentColor = lng("callAccentColor", 0L),
+                        callDeclineColor = lng("callDeclineColor", 0L),
+                        callTextColor = lng("callTextColor", 0L),
+                        timerAccentColor = lng("timerAccentColor", 0L),
+                        pocketAccentColor = lng("pocketAccentColor", 0L),
+                        navAccentColor = lng("navAccentColor", 0L),
+                        downloadAccentColor = lng("downloadAccentColor", 0L),
+                        systemPopupAccentColor = lng("systemPopupAccentColor", 0L)
                     )
                 }
             }.getOrDefault(emptyList())
@@ -394,15 +434,15 @@ data class DesignThemeSpec(
         val BUILT_IN_TEMPLATES: List<DesignThemeSpec> = listOf(
             DesignThemeSpec(
                 id = "tpl_silky_glass",
-                nameAr = "زجاج ناعم شفاف",
-                nameEn = "Silky Smoked Glass",
+                nameAr = "زجاج ناعم مصنفر",
+                nameEn = "Frosted Satin Glass",
                 isBuiltIn = true,
                 glassStyle = GlassStyle.OBSIDIAN_DARK,
                 expandedCardStyle = ExpandedCardStyle.LIQUID_GLASS,
-                customNotchColor = 0xFF000000L,
+                customNotchColor = 0xFF151B28L,
                 customRimColor = 0L,
-                glassOpacity = 0.76f,
-                rimGlowIntensity = 0.78f,
+                glassOpacity = 0.65f,
+                rimGlowIntensity = 0.82f,
                 musicWaveColor = 0xFFFF3B30L,
                 musicWaveStyle = MusicWaveStyle.CLASSIC_BARS,
                 musicIconFrameStyle = IconFrameStyle.FRAMELESS,

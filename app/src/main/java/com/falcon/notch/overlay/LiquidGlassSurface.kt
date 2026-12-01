@@ -53,10 +53,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -96,16 +99,39 @@ fun rememberNotchImageBitmap(bmp: Bitmap): ImageBitmap {
 }
 
 private val DarkGlassTextShadow = Shadow(
-    color = Color(0xA6000000),
+    color = Color(0xC8000000),
     offset = Offset(0f, 1f),
-    blurRadius = 3f
+    blurRadius = 3.6f
 )
 
 private val LightGlassTextShadow = Shadow(
-    color = Color(0x8CFFFFFF),
+    color = Color(0x99FFFFFF),
     offset = Offset(0f, 0.5f),
-    blurRadius = 2f
+    blurRadius = 2.4f
 )
+
+/**
+ * Tiny 96x96 procedural satin frosted-glass micro-grain tiled on GPU (36KB RAM, 0ms per-frame cost).
+ * Gives translucent glass the tactile matte frosted-glass texture instead of flat tinted cellophane.
+ */
+private val FrostedGlassGrainBrush: ShaderBrush by lazy {
+    val size = 96
+    val pixels = IntArray(size * size)
+    var seed = 0x5EED1234
+    for (i in pixels.indices) {
+        // Fast deterministic xorshift32 PRNG — smooth uniform fine satin frost grain
+        seed = seed xor (seed shl 13)
+        seed = seed xor (seed ushr 17)
+        seed = seed xor (seed shl 5)
+        val v = seed and 0xFF
+        val isBrightSpeck = (seed and 0x100) != 0
+        val alpha = if (v > 136) ((v - 136) * 20) / 119 else 0
+        val rgb = if (isBrightSpeck) 0x00FFFFFF else 0x00CBD5E1
+        pixels[i] = (alpha shl 24) or rgb
+    }
+    val bmp = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+    ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+}
 
 /** Crisp optical text shadow so text over translucent glass pops over BOTH bright & dark apps. */
 fun glassTextShadowFor(textColor: Color): Shadow =
@@ -123,10 +149,10 @@ fun cardForegroundColor(baseColorArgb: Long): Color {
     return if (c.luminance() > 0.52f) Color(0xFF070B14) else Color.White
 }
 
-/** Adaptive muted secondary text color tuned for high legibility over translucent smoked glass. */
+/** Adaptive muted secondary text color tuned for high legibility over translucent frosted glass. */
 fun cardMutedForegroundColor(baseColorArgb: Long): Color {
     val c = Color(baseColorArgb)
-    return if (c.luminance() > 0.52f) Color(0xFF334155) else Color(0xFFD2D8E2)
+    return if (c.luminance() > 0.52f) Color(0xFF334155) else Color(0xFFE2E8F0)
 }
 
 /** Returns crisp high-contrast icon/text tint on top of any accent button background. */
@@ -139,16 +165,18 @@ private class MorphBrushCache {
     var top = Float.NaN
     var width = Float.NaN
     var height = Float.NaN
+    var innerBevelGlow = Float.NaN
     var bodyStopsRef: Array<Pair<Float, Color>>? = null
     var sheenStopsRef: Array<Pair<Float, Color>>? = null
     var borderColorsRef: List<Color>? = null
     var bodyBrush: Brush? = null
     var sheenBrush: Brush? = null
     var borderBrush: Brush? = null
+    var innerBevelBrush: Brush? = null
 }
 
 /**
- * Static Liquid Glass pill/card container (used for Home Hero preview and Split bubble).
+ * Static Frosted Satin Liquid Glass pill/card container (used for Home Hero preview and Split bubble).
  */
 @Composable
 fun LiquidGlassContainer(
@@ -157,10 +185,10 @@ fun LiquidGlassContainer(
     accentColor: Color = Color(0xFF38BDF8),
     glassStyle: GlassStyle = GlassStyle.DYNAMIC_AUTO,
     cardStyle: ExpandedCardStyle? = null,
-    customNotchColorArgb: Long = 0xFF000000L,
+    customNotchColorArgb: Long = 0xFF151B28L,
     customRimColorArgb: Long = 0L,
-    glassOpacity: Float = 0.76f,
-    rimGlowIntensity: Float = 0.78f,
+    glassOpacity: Float = 0.65f,
+    rimGlowIntensity: Float = 0.82f,
     elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -176,13 +204,14 @@ fun LiquidGlassContainer(
     }
     val clampedAlpha = glassOpacity.coerceIn(0.32f, 1.0f)
     val glow = rimGlowIntensity.coerceIn(0.0f, 1.0f)
+    val isFlatOpaque = (cardStyle == ExpandedCardStyle.EDITORIAL_MONO || cardStyle == ExpandedCardStyle.MINIMAL_FLAT) && clampedAlpha >= 0.96f
 
     val glassFillBrush = remember(baseUserColor, glassStyle, cardStyle, clampedAlpha) {
         val (topTint, midCore, bottomCore) = computeGlassStops(baseUserColor, glassStyle, clampedAlpha, cardStyle)
-        Brush.verticalGradient(
+        Brush.linearGradient(
             colorStops = arrayOf(
                 0.0f to topTint,
-                0.42f to midCore,
+                0.45f to midCore,
                 1.0f to bottomCore
             )
         )
@@ -200,14 +229,22 @@ fun LiquidGlassContainer(
         ExpandedCardStyle.EDITORIAL_MONO -> 1.15.dp
         ExpandedCardStyle.MINIMAL_FLAT -> 0.85.dp
         ExpandedCardStyle.NEON_STUDIO -> 1.4.dp
-        else -> 1.1.dp
+        else -> 1.15.dp
     }
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(glassFillBrush)
-            .background(specularSheenBrush)
+            .then(
+                if (!isFlatOpaque) {
+                    Modifier
+                        .background(specularSheenBrush)
+                        .background(FrostedGlassGrainBrush, shape = shape, alpha = 0.88f)
+                } else {
+                    Modifier
+                }
+            )
             .then(
                 if (glow > 0.01f) {
                     Modifier.border(width = strokeWidth, brush = borderBrush, shape = shape)
@@ -220,9 +257,9 @@ fun LiquidGlassContainer(
 }
 
 /**
- * 120fps Pure-GPU True Undistorted Silky Liquid Glass Morph Container:
+ * 120fps Pure-GPU True Undistorted Silky Frosted Satin Glass Morph Container:
  * - Morphs width, height, and corner radius cleanly on GPU with ZERO border squashing and ZERO recomposition!
- * - Uses direct hardware drawRoundRect + steady-state Brush caching (0 allocations/frame when open)!
+ * - Uses direct hardware drawRoundRect + tiled satin micro-grain + steady-state Brush caching (0 allocations/frame when open)!
  * - Anchors emergence/retraction horizontally to RIGHT, CENTER, or LEFT camera position!
  */
 @Composable
@@ -240,10 +277,10 @@ fun LiquidMorphContainer(
     accentColor: Color = Color(0xFF38BDF8),
     glassStyle: GlassStyle = GlassStyle.DYNAMIC_AUTO,
     cardStyle: ExpandedCardStyle? = null,
-    customNotchColorArgb: Long = 0xFF000000L,
+    customNotchColorArgb: Long = 0xFF151B28L,
     customRimColorArgb: Long = 0L,
-    glassOpacity: Float = 0.76f,
-    rimGlowIntensity: Float = 0.78f,
+    glassOpacity: Float = 0.65f,
+    rimGlowIntensity: Float = 0.82f,
     fadeShellAtZero: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
@@ -272,34 +309,35 @@ fun LiquidMorphContainer(
         when {
             isFlatOpaque -> 0f
             cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> 0.08f
-            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> 0.11f
+            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> 0.12f
             glassStyle == GlassStyle.CRYSTAL_FROST -> 0.30f
-            glassStyle == GlassStyle.OBSIDIAN_DARK -> if (isLightBase) 0.28f else 0.17f
-            else -> if (isLightBase) 0.30f else 0.18f
+            glassStyle == GlassStyle.OBSIDIAN_DARK -> if (isLightBase) 0.26f else 0.19f
+            else -> if (isLightBase) 0.28f else 0.20f
         }
     }
     val bottomSheenBase = remember(glassStyle, cardStyle, glow, animatedAccent, isFlatOpaque) {
         when {
             isFlatOpaque -> Color.Transparent
             cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.03f * glow)
-            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.045f * glow)
-            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = 0.055f * glow)
+            cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.05f * glow)
+            glassStyle == GlassStyle.OBSIDIAN_DARK -> Color(0xFFE2E8F0).copy(alpha = 0.095f * glow)
             glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.18f * glow)
             glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.20f * glow)
-            animatedAccent == Color.White -> Color.White.copy(alpha = 0.055f * glow)
-            else -> animatedAccent.copy(alpha = 0.10f * glow)
+            animatedAccent == Color.White -> Color(0xFFE2E8F0).copy(alpha = 0.095f * glow)
+            else -> animatedAccent.copy(alpha = 0.11f * glow)
         }
     }
     val steadyBodyStops = remember(topTint, midCore, bottomCore) {
-        arrayOf(0.0f to topTint, 0.42f to midCore, 1.0f to bottomCore)
+        arrayOf(0.0f to topTint, 0.45f to midCore, 1.0f to bottomCore)
     }
     val steadySheenStops = remember(topSheenAlpha, glow, bottomSheenBase) {
-        val g = glow.coerceAtLeast(0.32f)
-        val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.045f * g
+        val g = glow.coerceAtLeast(0.35f)
+        val upperMidAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.07f * g
+        val lowerMidAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.025f * g
         arrayOf(
             0.0f to Color.White.copy(alpha = topSheenAlpha * g),
-            0.18f to Color.White.copy(alpha = midAlpha),
-            0.52f to Color.Transparent,
+            0.26f to Color.White.copy(alpha = upperMidAlpha),
+            0.60f to Color(0xFFCBD5E1).copy(alpha = lowerMidAlpha),
             1.0f to bottomSheenBase
         )
     }
@@ -358,12 +396,13 @@ fun LiquidMorphContainer(
             val shellAlpha = if (fadeShellAtZero) (rawP * 9f).coerceIn(0f, 1f) else 1f
             val corner = CornerRadius(curR, curR)
             val topLeft = Offset(left, top)
+            val bottomRight = Offset(left + curW, top + curH)
             val rectSize = Size(curW, curH)
 
-            // 0. Subtle dark outer separation hairline so translucent glass stays razor-crisp on pure white apps!
-            val outerEdgePx = 0.65.dp.toPx()
+            // 0. Subtle dark outer separation hairline so translucent frosted glass stays razor-crisp on pure white apps!
+            val outerEdgePx = 0.7.dp.toPx()
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.28f * shellAlpha),
+                color = Color.Black.copy(alpha = 0.34f * shellAlpha),
                 topLeft = Offset(left - outerEdgePx * 0.5f, top - outerEdgePx * 0.5f),
                 size = Size(curW + outerEdgePx, curH + outerEdgePx),
                 cornerRadius = CornerRadius(curR + outerEdgePx * 0.5f, curR + outerEdgePx * 0.5f),
@@ -376,20 +415,20 @@ fun LiquidMorphContainer(
                 0f
             } else if (shimmer > -0.35f && shimmer < 1.45f) {
                 val peak = 1f - kotlin.math.abs(shimmer - 0.55f).coerceIn(0f, 0.9f) / 0.9f
-                (0.22f * glow * peak * shellAlpha).coerceIn(0f, 0.26f)
+                (0.20f * glow * peak * shellAlpha).coerceIn(0f, 0.24f)
             } else {
-                val baseAura = if (glassStyle == GlassStyle.AURORA_NEON) 0.14f else 0.055f
-                (baseAura * glow * shellAlpha).coerceIn(0f, 0.18f)
+                val baseAura = if (glassStyle == GlassStyle.AURORA_NEON) 0.14f else 0.045f
+                (baseAura * glow * shellAlpha).coerceIn(0f, 0.16f)
             }
             if (auraAlpha > 0.01f) {
-                val haloPadX = 1.6.dp.toPx()
+                val haloPadX = 1.5.dp.toPx()
                 val haloPadY = 1.2.dp.toPx()
                 drawRoundRect(
                     color = auraColor.copy(alpha = auraAlpha),
                     topLeft = Offset(left - haloPadX, top - haloPadY),
                     size = Size(curW + haloPadX * 2f, curH + haloPadY * 2f),
                     cornerRadius = CornerRadius(curR + haloPadX, curR + haloPadX),
-                    style = Stroke(width = 2.2.dp.toPx())
+                    style = Stroke(width = 2.0.dp.toPx())
                 )
             }
 
@@ -397,24 +436,26 @@ fun LiquidMorphContainer(
             val bodyBrush: Brush
             val sheenBrush: Brush
             val rimBrush: Brush
+            val innerBevelBrush: Brush?
+            val bevelGlow = glow.coerceAtLeast(0.35f)
             if (isSteadyAlpha) {
                 val geomSame = brushCache.left == left &&
                     brushCache.top == top &&
                     brushCache.width == curW &&
                     brushCache.height == curH
                 if (!geomSame || brushCache.bodyStopsRef !== steadyBodyStops || brushCache.bodyBrush == null) {
-                    brushCache.bodyBrush = Brush.verticalGradient(
+                    brushCache.bodyBrush = Brush.linearGradient(
                         colorStops = steadyBodyStops,
-                        startY = top,
-                        endY = top + curH
+                        start = topLeft,
+                        end = bottomRight
                     )
                     brushCache.bodyStopsRef = steadyBodyStops
                 }
                 if (!geomSame || brushCache.sheenStopsRef !== steadySheenStops || brushCache.sheenBrush == null) {
-                    brushCache.sheenBrush = Brush.verticalGradient(
+                    brushCache.sheenBrush = Brush.linearGradient(
                         colorStops = steadySheenStops,
-                        startY = top,
-                        endY = top + curH
+                        start = topLeft,
+                        end = bottomRight
                     )
                     brushCache.sheenStopsRef = steadySheenStops
                 }
@@ -422,9 +463,22 @@ fun LiquidMorphContainer(
                     brushCache.borderBrush = Brush.linearGradient(
                         colors = borderColors,
                         start = topLeft,
-                        end = Offset(left + curW, top + curH)
+                        end = bottomRight
                     )
                     brushCache.borderColorsRef = borderColors
+                }
+                if (!geomSame || brushCache.innerBevelGlow != bevelGlow || brushCache.innerBevelBrush == null) {
+                    brushCache.innerBevelBrush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.16f * bevelGlow),
+                            0.42f to Color.Transparent,
+                            0.74f to Color.Transparent,
+                            1.0f to Color(0xFFE2E8F0).copy(alpha = 0.08f * bevelGlow)
+                        ),
+                        start = topLeft,
+                        end = bottomRight
+                    )
+                    brushCache.innerBevelGlow = bevelGlow
                 }
                 brushCache.left = left
                 brushCache.top = top
@@ -433,36 +487,38 @@ fun LiquidMorphContainer(
                 bodyBrush = brushCache.bodyBrush!!
                 sheenBrush = brushCache.sheenBrush!!
                 rimBrush = brushCache.borderBrush!!
+                innerBevelBrush = brushCache.innerBevelBrush
             } else {
-                bodyBrush = Brush.verticalGradient(
+                bodyBrush = Brush.linearGradient(
                     colorStops = arrayOf(
                         0.0f to topTint.copy(alpha = topTint.alpha * shellAlpha),
-                        0.42f to midCore.copy(alpha = midCore.alpha * shellAlpha),
+                        0.45f to midCore.copy(alpha = midCore.alpha * shellAlpha),
                         1.0f to bottomCore.copy(alpha = bottomCore.alpha * shellAlpha)
                     ),
-                    startY = top,
-                    endY = top + curH
+                    start = topLeft,
+                    end = bottomRight
                 )
-                val g = glow.coerceAtLeast(0.32f)
-                val midAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.045f * g * shellAlpha
-                sheenBrush = Brush.verticalGradient(
+                val upperMidAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.07f * bevelGlow * shellAlpha
+                val lowerMidAlpha = if (topSheenAlpha <= 0.001f) 0f else 0.025f * bevelGlow * shellAlpha
+                sheenBrush = Brush.linearGradient(
                     colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = topSheenAlpha * g * shellAlpha),
-                        0.18f to Color.White.copy(alpha = midAlpha),
-                        0.52f to Color.Transparent,
+                        0.0f to Color.White.copy(alpha = topSheenAlpha * bevelGlow * shellAlpha),
+                        0.26f to Color.White.copy(alpha = upperMidAlpha),
+                        0.60f to Color(0xFFCBD5E1).copy(alpha = lowerMidAlpha),
                         1.0f to bottomSheenBase.copy(alpha = bottomSheenBase.alpha * shellAlpha)
                     ),
-                    startY = top,
-                    endY = top + curH
+                    start = topLeft,
+                    end = bottomRight
                 )
                 rimBrush = Brush.linearGradient(
                     colors = borderColors.map { it.copy(alpha = it.alpha * shellAlpha) },
                     start = topLeft,
-                    end = Offset(left + curW, top + curH)
+                    end = bottomRight
                 )
+                innerBevelBrush = null
             }
 
-            // 1. Hardware-AA smoked translucent glass body (zero path-clip overhead!)
+            // 1. Hardware-AA frosted satin translucent glass body (zero path-clip overhead!)
             drawRoundRect(
                 brush = bodyBrush,
                 topLeft = topLeft,
@@ -470,7 +526,7 @@ fun LiquidMorphContainer(
                 cornerRadius = corner
             )
 
-            // 2. Silky curved top specular liquid glass sheen + bottom bounce
+            // 2. Diagonal silky frosted mist sheen + tactile GPU micro-frosted satin grain + inner 3D glass bevel
             if (!isFlatOpaque) {
                 drawRoundRect(
                     brush = sheenBrush,
@@ -478,9 +534,27 @@ fun LiquidMorphContainer(
                     size = rectSize,
                     cornerRadius = corner
                 )
+                drawRoundRect(
+                    brush = FrostedGlassGrainBrush,
+                    topLeft = topLeft,
+                    size = rectSize,
+                    cornerRadius = corner,
+                    alpha = 0.88f * shellAlpha
+                )
+                val insetPx = 1.1.dp.toPx()
+                if (innerBevelBrush != null && glow > 0.05f && curW > insetPx * 4f && curH > insetPx * 4f) {
+                    val innerR = (curR - insetPx).coerceAtLeast(0f)
+                    drawRoundRect(
+                        brush = innerBevelBrush,
+                        topLeft = Offset(left + insetPx, top + insetPx),
+                        size = Size(curW - insetPx * 2f, curH - insetPx * 2f),
+                        cornerRadius = CornerRadius(innerR, innerR),
+                        style = Stroke(width = 1.35.dp.toPx())
+                    )
+                }
             }
 
-            // 3. Draw inner UI cleanly clipped inside the morphing Liquid Glass boundary
+            // 3. Draw inner UI cleanly clipped inside the morphing Frosted Satin Glass boundary
             clipPathObj.reset()
             clipPathObj.addRoundRect(RoundRect(Rect(left, top, left + curW, top + curH), corner))
             clipPath(clipPathObj) {
@@ -511,12 +585,12 @@ fun LiquidMorphContainer(
                 }
             }
 
-            // 5. Razor-crisp optical glass catchlight rim bevel
+            // 5. Razor-crisp 4-stop diagonal platinum optical glass catchlight rim bevel
             if (glow > 0.01f) {
                 val strokeDp = when (cardStyle) {
                     ExpandedCardStyle.MINIMAL_FLAT -> 0.85.dp
                     ExpandedCardStyle.NEON_STUDIO -> 1.4.dp
-                    else -> 1.1.dp
+                    else -> 1.15.dp
                 }
                 drawRoundRect(
                     brush = rimBrush,
@@ -565,16 +639,16 @@ private fun computeGlassStops(
         }
         GlassStyle.OBSIDIAN_DARK,
         GlassStyle.DYNAMIC_AUTO -> {
-            // Silky Smoked Optical Glass: velvety translucent depth with crisp dark core for ultra-clear text
+            // Silky Frosted Satin Glassmorphism: matte slate-silver mist top-left -> deep satin twilight core
             if (isLight) {
                 val topTint = lerp(baseUserColor, Color.White, 0.28f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.32f, 0.98f))
                 val midCore = baseUserColor.copy(alpha = clampedAlpha)
                 val bottomCore = lerp(baseUserColor, Color(0xFFE2E8F0), 0.14f).copy(alpha = (clampedAlpha * 1.04f).coerceAtMost(0.98f))
                 Triple(topTint, midCore, bottomCore)
             } else {
-                val topTint = lerp(baseUserColor, Color(0xFF2B3445), 0.18f).copy(alpha = (clampedAlpha * 0.93f).coerceIn(0.32f, 0.98f))
-                val midCore = lerp(baseUserColor, Color(0xFF101520), 0.15f).copy(alpha = clampedAlpha)
-                val bottomCore = lerp(baseUserColor, Color(0xFF05070C), 0.10f).copy(alpha = (clampedAlpha * 1.05f).coerceAtMost(0.98f))
+                val topTint = lerp(baseUserColor, Color(0xFF475569), 0.36f).copy(alpha = (clampedAlpha * 0.92f).coerceIn(0.30f, 0.96f))
+                val midCore = lerp(baseUserColor, Color(0xFF1E2534), 0.24f).copy(alpha = clampedAlpha)
+                val bottomCore = lerp(baseUserColor, Color(0xFF0E1320), 0.18f).copy(alpha = (clampedAlpha * 1.05f).coerceAtMost(0.98f))
                 Triple(topTint, midCore, bottomCore)
             }
         }
@@ -590,29 +664,29 @@ private fun computeSpecularBrush(
 ): Brush {
     val isLightBg = baseUserColor.luminance() > 0.55f
     val isNeutralGlass = animatedAccent == Color.White
-    val g = glow.coerceAtLeast(0.32f)
+    val g = glow.coerceAtLeast(0.35f)
     val topHighlight = when {
         cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.08f * g)
-        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.11f * g)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.12f * g)
         glassStyle == GlassStyle.CRYSTAL_FROST -> Color.White.copy(alpha = 0.30f * g)
-        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = (if (isLightBg) 0.28f else 0.17f) * g)
-        else -> Color.White.copy(alpha = (if (isLightBg) 0.30f else 0.18f) * g)
+        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = (if (isLightBg) 0.26f else 0.19f) * g)
+        else -> Color.White.copy(alpha = (if (isLightBg) 0.28f else 0.20f) * g)
     }
     val bottomTint = when {
         cardStyle == ExpandedCardStyle.MINIMAL_FLAT -> Color.White.copy(alpha = 0.03f * glow)
-        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.045f * glow)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> Color.White.copy(alpha = 0.05f * glow)
         cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA).copy(alpha = 0.20f * glow.coerceAtLeast(0.5f))
-        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color.White.copy(alpha = 0.055f * glow)
+        glassStyle == GlassStyle.OBSIDIAN_DARK -> Color(0xFFE2E8F0).copy(alpha = 0.095f * glow)
         glassStyle == GlassStyle.CRYSTAL_FROST -> Color(0xFFBAE6FD).copy(alpha = 0.18f * glow)
         glassStyle == GlassStyle.AURORA_NEON -> Color(0xFFA855F7).copy(alpha = 0.20f * glow)
-        isNeutralGlass -> Color.White.copy(alpha = 0.055f * glow)
-        else -> animatedAccent.copy(alpha = 0.10f * glow)
+        isNeutralGlass -> Color(0xFFE2E8F0).copy(alpha = 0.095f * glow)
+        else -> animatedAccent.copy(alpha = 0.11f * glow)
     }
-    return Brush.verticalGradient(
+    return Brush.linearGradient(
         colorStops = arrayOf(
             0.0f to topHighlight,
-            0.18f to Color.White.copy(alpha = 0.045f * g),
-            0.52f to Color.Transparent,
+            0.26f to Color.White.copy(alpha = 0.07f * g),
+            0.60f to Color(0xFFCBD5E1).copy(alpha = 0.025f * g),
             1.0f to bottomTint
         )
     )
@@ -665,26 +739,29 @@ private fun computeBorderColors(
             Color(0xFFEC4899).copy(alpha = 0.86f * glow)
         )
         GlassStyle.CRYSTAL_FROST -> listOf(
-            Color.White.copy(alpha = 0.90f * glow),
+            Color.White.copy(alpha = 0.92f * glow),
             Color(0xFFBAE6FD).copy(alpha = 0.54f * glow),
-            Color.White.copy(alpha = 0.76f * glow)
+            Color.White.copy(alpha = 0.78f * glow)
         )
         GlassStyle.OBSIDIAN_DARK -> listOf(
-            Color.White.copy(alpha = 0.50f * glow),
-            Color.White.copy(alpha = 0.16f * glow),
-            Color.White.copy(alpha = 0.34f * glow)
+            Color.White.copy(alpha = 0.68f * glow),
+            Color.White.copy(alpha = 0.20f * glow),
+            Color(0xFFCBD5E1).copy(alpha = 0.15f * glow),
+            Color(0xFFE2E8F0).copy(alpha = 0.44f * glow)
         )
         GlassStyle.DYNAMIC_AUTO -> if (animatedAccent == Color.White) {
             listOf(
-                Color.White.copy(alpha = 0.52f * glow),
-                Color.White.copy(alpha = 0.18f * glow),
-                Color.White.copy(alpha = 0.36f * glow)
+                Color.White.copy(alpha = 0.68f * glow),
+                Color.White.copy(alpha = 0.20f * glow),
+                Color(0xFFCBD5E1).copy(alpha = 0.15f * glow),
+                Color(0xFFE2E8F0).copy(alpha = 0.44f * glow)
             )
         } else {
             listOf(
-                animatedAccent.copy(alpha = 0.82f * glow),
-                Color.White.copy(alpha = 0.42f * glow),
-                animatedAccent.copy(alpha = 0.72f * glow)
+                Color.White.copy(alpha = 0.64f * glow),
+                animatedAccent.copy(alpha = 0.55f * glow),
+                Color(0xFFCBD5E1).copy(alpha = 0.24f * glow),
+                animatedAccent.copy(alpha = 0.66f * glow)
             )
         }
     }

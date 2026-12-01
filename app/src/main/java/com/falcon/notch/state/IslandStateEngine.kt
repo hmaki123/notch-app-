@@ -229,6 +229,14 @@ class IslandStateEngine(
                 expandedIconFrameStyle = d.expandedIconFrameStyle,
                 expandedContentOffsetX = d.expandedContentOffsetX,
                 expandedContentOffsetY = d.expandedContentOffsetY,
+                callAccentColor = d.callAccentColor,
+                callDeclineColor = d.callDeclineColor,
+                callTextColor = d.callTextColor,
+                timerAccentColor = d.timerAccentColor,
+                pocketAccentColor = d.pocketAccentColor,
+                navAccentColor = d.navAccentColor,
+                downloadAccentColor = d.downloadAccentColor,
+                systemPopupAccentColor = d.systemPopupAccentColor,
                 enableHaptics = d.enableHaptics,
                 animationSpeedPreset = d.animationSpeedPreset,
                 cameraTouchWidthDp = d.cameraTouchWidthDp,
@@ -310,7 +318,7 @@ class IslandStateEngine(
             it.copy(
                 isCalibrationPreview = enabled,
                 calibrationPreviewMode = mode ?: it.calibrationPreviewMode,
-                calibrationCardSampleKind = cardSampleKind?.coerceIn(0, 4) ?: it.calibrationCardSampleKind
+                calibrationCardSampleKind = cardSampleKind?.coerceIn(0, 7) ?: it.calibrationCardSampleKind
             )
         }
         recomputeState()
@@ -331,7 +339,7 @@ class IslandStateEngine(
         _snapshot.update {
             it.copy(
                 isCalibrationPreview = true,
-                calibrationCardSampleKind = kind.coerceIn(0, 4)
+                calibrationCardSampleKind = kind.coerceIn(0, 7)
             )
         }
         recomputeState()

@@ -253,8 +253,14 @@ fun CompactPillContent(
     }
     val alertVector = resolveAlertIconVector(settings.alertIconStyle)
     val musicVector = resolveMusicIconVector(settings.musicIconStyle)
+    val callCustomAccent = if (settings.callAccentColor != 0L) Color(settings.callAccentColor) else Color(0xFF22C55E)
+    val callCustomText = if (settings.callTextColor != 0L) Color(settings.callTextColor) else fgColor
+    val timerCustomAccent = if (settings.timerAccentColor != 0L) Color(settings.timerAccentColor) else Color(0xFFF59E0B)
+    val navCustomAccent = if (settings.navAccentColor != 0L) Color(settings.navAccentColor) else Color(0xFF60A5FA)
+    val downloadCustomAccent = if (settings.downloadAccentColor != 0L) Color(settings.downloadAccentColor) else Color(0xFF22D3EE)
+    val sysCustomAccent = if (settings.systemPopupAccentColor != 0L) Color(settings.systemPopupAccentColor) else null
 
-    // Calibration preview: live cyan punch-hole ring + non-destructive mode samples!
+    // Calibration preview: live cyan punch-hole ring + non-destructive mode samples for EVERY feature!
     if (isCalibrationPreview) {
         when (calibrationPreviewMode) {
             CalibrationPreviewMode.NOTIFICATION_PILL -> {
@@ -362,6 +368,207 @@ fun CompactPillContent(
                             color = musicWaveClr,
                             barHeightMax = 14.dp,
                             waveStyle = settings.musicWaveStyle
+                        )
+                    }
+                )
+            }
+            CalibrationPreviewMode.CALL_PILL -> {
+                val sampleCaller = if (settings.language == AppLanguage.ARABIC) "أحمد مصطفى" else "Ahmed"
+                CameraSplitRow(
+                    cameraGapWidth = gap,
+                    cameraPosition = camPos,
+                    showCameraAlignmentGuide = true,
+                    guideColor = guideAccent,
+                    contentScale = contentScale,
+                    contentOffsetX = contentOffsetX,
+                    contentOffsetY = contentOffsetY,
+                    leftContent = {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                NotchIconContainer(
+                                    frameStyle = settings.expandedIconFrameStyle,
+                                    size = 22.dp,
+                                    accentColor = callCustomAccent
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Call,
+                                        contentDescription = null,
+                                        tint = callCustomAccent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                if (camPos != CameraPosition.CENTER) {
+                                    NotchMarqueeText(
+                                        text = sampleCaller,
+                                        color = callCustomText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    rightContent = {
+                        if (camPos == CameraPosition.CENTER) {
+                            Text(
+                                text = "02:45",
+                                color = callCustomAccent,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum",
+                                    shadow = glassTextShadowFor(callCustomAccent)
+                                ),
+                                maxLines = 1
+                            )
+                        } else {
+                            AudioVisualizerBars(
+                                isPlaying = true,
+                                color = callCustomAccent,
+                                barHeightMax = 13.dp
+                            )
+                        }
+                    }
+                )
+            }
+            CalibrationPreviewMode.TIMER_PILL -> {
+                val sampleTimerLabel = if (settings.language == AppLanguage.ARABIC) "تركيز" else "Focus"
+                CameraSplitRow(
+                    cameraGapWidth = gap,
+                    cameraPosition = camPos,
+                    showCameraAlignmentGuide = true,
+                    guideColor = guideAccent,
+                    contentScale = contentScale,
+                    contentOffsetX = contentOffsetX,
+                    contentOffsetY = contentOffsetY,
+                    leftContent = {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerCustomAccent, modifier = Modifier.size(15.dp))
+                                if (camPos != CameraPosition.CENTER && settings.compactWidth >= 132f) {
+                                    NotchMarqueeText(
+                                        text = sampleTimerLabel,
+                                        color = fgColor.copy(alpha = 0.88f),
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    rightContent = {
+                        Text(
+                            text = "14:52",
+                            color = timerCustomAccent,
+                            style = TextStyle(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = "tnum",
+                                shadow = glassTextShadowFor(timerCustomAccent)
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+            CalibrationPreviewMode.NAV_PILL -> {
+                val sampleDist = if (settings.language == AppLanguage.ARABIC) "250 م" else "250 m"
+                CameraSplitRow(
+                    cameraGapWidth = gap,
+                    cameraPosition = camPos,
+                    showCameraAlignmentGuide = true,
+                    guideColor = guideAccent,
+                    contentScale = contentScale,
+                    contentOffsetX = contentOffsetX,
+                    contentOffsetY = contentOffsetY,
+                    leftContent = {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = navCustomAccent, modifier = Modifier.size(17.dp))
+                    },
+                    rightContent = {
+                        NotchMarqueeText(
+                            text = sampleDist,
+                            color = fgColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                )
+            }
+            CalibrationPreviewMode.DOWNLOAD_PILL -> {
+                CameraSplitRow(
+                    cameraGapWidth = gap,
+                    cameraPosition = camPos,
+                    showCameraAlignmentGuide = true,
+                    guideColor = guideAccent,
+                    contentScale = contentScale,
+                    contentOffsetX = contentOffsetX,
+                    contentOffsetY = contentOffsetY,
+                    leftContent = {
+                        Icon(Icons.Rounded.Download, contentDescription = null, tint = downloadCustomAccent, modifier = Modifier.size(16.dp))
+                    },
+                    rightContent = {
+                        Text(
+                            text = "72%",
+                            color = downloadCustomAccent,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = "tnum",
+                                shadow = glassTextShadowFor(downloadCustomAccent)
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+            CalibrationPreviewMode.SYSTEM_PILL -> {
+                val chargeTint = sysCustomAccent ?: Color(0xFF22C55E)
+                val chargeLabel = if (settings.language == AppLanguage.ARABIC) "شحن" else "Charge"
+                CameraSplitRow(
+                    cameraGapWidth = gap,
+                    cameraPosition = camPos,
+                    showCameraAlignmentGuide = true,
+                    guideColor = guideAccent,
+                    contentScale = contentScale,
+                    contentOffsetX = contentOffsetX,
+                    contentOffsetY = contentOffsetY,
+                    leftContent = {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = chargeTint, modifier = Modifier.size(16.dp))
+                                if (camPos != CameraPosition.CENTER) {
+                                    NotchMarqueeText(
+                                        text = chargeLabel,
+                                        color = fgColor,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    rightContent = {
+                        Text(
+                            text = "84%",
+                            color = chargeTint,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFeatureSettings = "tnum",
+                                shadow = glassTextShadowFor(chargeTint)
+                            ),
+                            maxLines = 1
                         )
                     }
                 )
@@ -702,6 +909,8 @@ fun CompactPillContent(
         }
 
         is IslandActivity.ActiveCall -> {
+            val callAccent = if (settings.callAccentColor != 0L) Color(settings.callAccentColor) else Color(0xFF7DD3FC)
+            val callText = if (settings.callTextColor != 0L) Color(settings.callTextColor) else fgColor
             CameraSplitRow(
                 cameraGapWidth = gap,
                 cameraPosition = camPos,
@@ -731,13 +940,13 @@ fun CompactPillContent(
                                         modifier = Modifier
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF60A5FA).copy(alpha = 0.28f)),
+                                            .background(callAccent.copy(alpha = 0.28f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Call,
                                             contentDescription = null,
-                                            tint = Color(0xFF7DD3FC),
+                                            tint = callAccent,
                                             modifier = Modifier.size(13.dp)
                                         )
                                     }
@@ -759,7 +968,7 @@ fun CompactPillContent(
                             }
                             NotchMarqueeText(
                                 text = activity.callerName,
-                                color = fgColor,
+                                color = callText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -770,7 +979,7 @@ fun CompactPillContent(
                 rightContent = {
                     AudioVisualizerBars(
                         isPlaying = true,
-                        color = Color(0xFF7DD3FC),
+                        color = callAccent,
                         barHeightMax = 13.dp
                     )
                 }
@@ -789,7 +998,7 @@ fun CompactPillContent(
                 SystemPopupKind.FLASHLIGHT -> Icons.Rounded.FlashlightOn
                 SystemPopupKind.INFO -> Icons.Rounded.Notifications
             }
-            val accent = Color(activity.accentColor)
+            val accent = sysCustomAccent ?: Color(activity.accentColor)
 
             CameraSplitRow(
                 cameraGapWidth = gap,
@@ -852,7 +1061,7 @@ fun CompactPillContent(
         is IslandActivity.TimerActivity -> {
             val mm = activity.remainingSeconds / 60
             val ss = activity.remainingSeconds % 60
-            val accent = Color(activity.accentColor)
+            val accent = if (settings.timerAccentColor != 0L) Color(settings.timerAccentColor) else Color(activity.accentColor)
             CameraSplitRow(
                 cameraGapWidth = gap,
                 cameraPosition = camPos,
@@ -895,7 +1104,7 @@ fun CompactPillContent(
 
         is IslandActivity.DownloadActivity -> {
             val pct = if (activity.max > 0) ((activity.progress * 100) / activity.max).coerceIn(0, 100) else 0
-            val accent = Color(activity.accentColor)
+            val accent = if (settings.downloadAccentColor != 0L) Color(settings.downloadAccentColor) else Color(activity.accentColor)
             CameraSplitRow(
                 cameraGapWidth = gap,
                 cameraPosition = camPos,
@@ -923,7 +1132,7 @@ fun CompactPillContent(
 
         is IslandActivity.NavigationActivity -> {
             val navIcon = navDirectionIcon(activity.direction)
-            val accent = Color(activity.accentColor)
+            val accent = if (settings.navAccentColor != 0L) Color(settings.navAccentColor) else Color(activity.accentColor)
             CameraSplitRow(
                 cameraGapWidth = gap,
                 cameraPosition = camPos,

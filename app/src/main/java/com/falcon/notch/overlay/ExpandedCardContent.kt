@@ -389,6 +389,7 @@ fun ExpandedCardContent(
             ExpandedPanel.POCKET -> PocketExpandedBody(
                 items = pocketItems,
                 cardStyle = style,
+                settings = settings,
                 engine = engine,
                 pocketRepository = pocketRepository,
                 availablePanelMaxDp = availablePanelMaxDp
@@ -396,15 +397,10 @@ fun ExpandedCardContent(
             ExpandedPanel.TIMER_LAUNCHER,
             ExpandedPanel.ACTIVE_CONTENT -> {
                 if (snapshot.isCalibrationPreview) {
-                    val effectiveSampleKind = when (snapshot.calibrationPreviewMode) {
-                        CalibrationPreviewMode.MUSIC_PILL -> 0
-                        CalibrationPreviewMode.NOTIFICATION_PILL -> 1
-                        CalibrationPreviewMode.PILL_RING -> snapshot.calibrationCardSampleKind
-                    }
                     ExpandedCardPreviewContent(
                         settings = settings,
                         isAr = isRtl,
-                        previewKind = effectiveSampleKind,
+                        previewKind = snapshot.calibrationCardSampleKind,
                         embeddedInOverlay = true,
                         livePlayingOverride = isCardVisible
                     )
@@ -434,11 +430,11 @@ fun ExpandedCardContent(
                         engine = engine,
                         isCardVisible = isCardVisible
                     )
-                    is IslandActivity.ActiveCall -> CallExpandedBody(act, style, engine, showArtwork = settings.expandedShowArtwork, isCardVisible = isCardVisible)
-                    is IslandActivity.TimerActivity -> TimerExpandedBody(act, style, engine)
-                    is IslandActivity.DownloadActivity -> DownloadExpandedBody(act, style, engine, showArtwork = settings.expandedShowArtwork)
-                    is IslandActivity.NavigationActivity -> NavigationExpandedBody(act, style, engine, showArtwork = settings.expandedShowArtwork)
-                    is IslandActivity.SystemPopup -> SystemPopupExpandedBody(act, style)
+                    is IslandActivity.ActiveCall -> CallExpandedBody(act, style, settings, engine, showArtwork = settings.expandedShowArtwork, isCardVisible = isCardVisible)
+                    is IslandActivity.TimerActivity -> TimerExpandedBody(act, style, settings, engine)
+                    is IslandActivity.DownloadActivity -> DownloadExpandedBody(act, style, settings, engine, showArtwork = settings.expandedShowArtwork)
+                    is IslandActivity.NavigationActivity -> NavigationExpandedBody(act, style, settings, engine, showArtwork = settings.expandedShowArtwork)
+                    is IslandActivity.SystemPopup -> SystemPopupExpandedBody(act, style, settings)
                     is IslandActivity.NetSpeedActivity -> NetSpeedExpandedBody(act, style)
                     null -> {
                         val bgMusic = snapshot.backgroundMusic
@@ -521,13 +517,13 @@ private fun MiniGlassChip(
         ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.18f) else primaryFg.copy(alpha = 0.08f)
         ExpandedCardStyle.MINIMAL_FLAT -> if (selected) primaryFg.copy(alpha = 0.17f) else primaryFg.copy(alpha = 0.08f)
         ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA).copy(alpha = 0.28f) else primaryFg.copy(alpha = 0.09f)
-        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.30f) else (if (isLightCard) Color.White.copy(alpha = 0.38f) else Color(0xFF04070D).copy(alpha = 0.32f))
+        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.28f) else (if (isLightCard) Color.White.copy(alpha = 0.38f) else Color(0xFF0A0F1A).copy(alpha = 0.26f))
     }
     val borderColor = when (cardStyle) {
         ExpandedCardStyle.EDITORIAL_MONO -> if (selected) primaryFg.copy(alpha = 0.85f) else primaryFg.copy(alpha = 0.28f)
         ExpandedCardStyle.MINIMAL_FLAT -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.78f) else primaryFg.copy(alpha = 0.20f)
         ExpandedCardStyle.NEON_STUDIO -> if (selected) Color(0xFF60A5FA) else Color(0xFF60A5FA).copy(alpha = 0.34f)
-        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.88f) else primaryFg.copy(alpha = 0.22f)
+        ExpandedCardStyle.LIQUID_GLASS -> if (selected) Color(0xFF38BDF8).copy(alpha = 0.86f) else primaryFg.copy(alpha = 0.20f)
     }
     val borderW = if (selected) 1.15.dp else 0.8.dp
     val textColor = when (cardStyle) {
@@ -942,103 +938,159 @@ fun ExpandedCardPreviewContent(
                 }
 
                 2 -> {
-                    // Call preview
-                    val callTint = Color(0xFF22C55E)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        NotchIconContainer(
-                            frameStyle = settings.expandedIconFrameStyle,
-                            size = artSize,
-                            accentColor = callTint
+                    // Call live preview honoring Call colors!
+                    val callTint = if (settings.callAccentColor != 0L) Color(settings.callAccentColor) else Color(0xFF22C55E)
+                    val declineTint = if (settings.callDeclineColor != 0L) Color(settings.callDeclineColor) else Color(0xFFEF4444)
+                    val callerFg = if (settings.callTextColor != 0L) Color(settings.callTextColor) else primaryFg
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Call,
-                                contentDescription = null,
-                                tint = callTint,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isAr) "مكالمة جارية • عينة" else "Active Call • Preview",
+                            if (settings.expandedShowArtwork) {
+                                NotchIconContainer(
+                                    frameStyle = settings.expandedIconFrameStyle,
+                                    size = artSize,
+                                    accentColor = callTint
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Call,
+                                        contentDescription = null,
+                                        tint = callTint,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isAr) "مكالمة جارية • عينة" else "Active Call • Preview",
+                                    color = callTint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = TextStyle(shadow = glassTextShadowFor(callTint))
+                                )
+                                Text(
+                                    text = if (isAr) "أحمد مصطفى" else "Ahmed Mostafa",
+                                    color = callerFg,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(shadow = glassTextShadowFor(callerFg))
+                                )
+                                Text(
+                                    text = "02:45",
+                                    color = mutedFg,
+                                    style = TextStyle(fontSize = 12.sp, fontFeatureSettings = "tnum", shadow = glassTextShadowFor(mutedFg))
+                                )
+                            }
+                            AudioVisualizerBars(
+                                isPlaying = true,
                                 color = callTint,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (isAr) "أحمد مصطفى" else "Ahmed Mostafa",
-                                color = primaryFg,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "02:45",
-                                color = mutedFg,
-                                style = TextStyle(fontSize = 12.sp, fontFeatureSettings = "tnum")
+                                barHeightMax = 16.dp,
+                                waveStyle = settings.musicWaveStyle
                             )
                         }
-                        NotchIconContainer(
-                            frameStyle = settings.expandedIconFrameStyle,
-                            size = 38.dp,
-                            accentColor = Color(0xFFEF4444)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CallEnd,
-                                contentDescription = null,
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(declineTint)
+                                    .padding(vertical = 7.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.CallEnd, contentDescription = null, tint = contrastContentColor(declineTint), modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (isAr) "إنهاء" else "End", color = contrastContentColor(declineTint), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(callTint)
+                                    .padding(vertical = 7.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Call, contentDescription = null, tint = contrastContentColor(callTint), modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (isAr) "رد" else "Answer", color = contrastContentColor(callTint), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
 
                 3 -> {
-                    // Timer preview
-                    val timerTint = Color(0xFFF59E0B)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        NotchIconContainer(
-                            frameStyle = settings.expandedIconFrameStyle,
-                            size = artSize,
-                            accentColor = timerTint
+                    // Timer live preview honoring timerAccentColor!
+                    val timerTint = if (settings.timerAccentColor != 0L) Color(settings.timerAccentColor) else Color(0xFFF59E0B)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = null,
-                                tint = timerTint,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            if (settings.expandedShowArtwork) {
+                                NotchIconContainer(
+                                    frameStyle = settings.expandedIconFrameStyle,
+                                    size = artSize,
+                                    accentColor = timerTint
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Timer,
+                                        contentDescription = null,
+                                        tint = timerTint,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isAr) "المؤقت السريع • عينة" else "Focus Timer • Preview",
+                                    color = timerTint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = TextStyle(shadow = glassTextShadowFor(timerTint))
+                                )
+                                Text(
+                                    text = "14:52",
+                                    color = primaryFg,
+                                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", shadow = glassTextShadowFor(primaryFg))
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(timerTint),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Pause, contentDescription = null, tint = contrastContentColor(timerTint), modifier = Modifier.size(18.dp))
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isAr) "المؤقت السريع • عينة" else "Focus Timer • Preview",
-                                color = timerTint,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "14:52",
-                                color = primaryFg,
-                                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-                            )
-                        }
-                        Icon(Icons.Rounded.Pause, contentDescription = null, tint = timerTint, modifier = Modifier.size(22.dp))
+                        LinearProgressIndicator(
+                            progress = { 0.62f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = timerTint,
+                            trackColor = primaryFg.copy(alpha = 0.16f)
+                        )
                     }
                 }
 
                 4 -> {
-                    // Smart Pocket live preview
+                    // Smart Pocket live preview honoring pocketAccentColor!
+                    val pocketTint = if (settings.pocketAccentColor != 0L) Color(settings.pocketAccentColor) else accent
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isEditorial) Color.Transparent else primaryFg.copy(alpha = 0.08f))
+                            .background(if (isEditorial) Color.Transparent else Color(0xFF0A0F1A).copy(alpha = 0.26f))
                             .border(
                                 0.9.dp,
                                 if (isEditorial) primaryFg.copy(alpha = 0.28f) else primaryFg.copy(alpha = 0.18f),
@@ -1048,7 +1100,7 @@ fun ExpandedCardPreviewContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.NoteAlt, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.NoteAlt, contentDescription = null, tint = pocketTint, modifier = Modifier.size(15.dp))
                         Text(
                             text = if (isAr) "أضف ملاحظة سريعة للجيب..." else "Add a quick pocket note...",
                             color = mutedFg,
@@ -1056,7 +1108,14 @@ fun ExpandedCardPreviewContent(
                             modifier = Modifier.weight(1f),
                             maxLines = 1
                         )
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = primaryFg.copy(alpha = 0.78f), modifier = Modifier.size(15.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(pocketTint)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Text(if (isAr) "حفظ" else "Save", color = contrastContentColor(pocketTint), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                     listOf(
                         true to (if (isAr) "تذكير: مراجعة تصميم النوتش" else "Reminder: Check notch spacing"),
@@ -1066,11 +1125,8 @@ fun ExpandedCardPreviewContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(if (isEditorial) Color.Transparent else primaryFg.copy(alpha = 0.06f))
-                                .then(
-                                    if (isEditorial) Modifier.border(0.8.dp, primaryFg.copy(alpha = 0.22f), RoundedCornerShape(11.dp))
-                                    else Modifier
-                                )
+                                .background(if (isEditorial) Color.Transparent else Color(0xFF0A0F1A).copy(alpha = 0.24f))
+                                .border(0.8.dp, primaryFg.copy(alpha = if (isEditorial) 0.22f else 0.14f), RoundedCornerShape(11.dp))
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1078,16 +1134,158 @@ fun ExpandedCardPreviewContent(
                             Icon(
                                 imageVector = if (isNote) Icons.Rounded.NoteAlt else Icons.Rounded.ContentCopy,
                                 contentDescription = null,
-                                tint = if (isNote) Color(0xFFFBBF24) else Color(0xFF60A5FA),
+                                tint = if (settings.pocketAccentColor != 0L) pocketTint else if (isNote) Color(0xFFFBBF24) else Color(0xFF60A5FA),
                                 modifier = Modifier.size(14.dp)
                             )
                             NotchMarqueeText(
                                 text = line,
-                                color = primaryFg.copy(alpha = 0.92f),
+                                color = primaryFg.copy(alpha = 0.96f),
                                 fontSize = 11.5.sp,
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+
+                5 -> {
+                    // Navigation / Maps live preview honoring navAccentColor!
+                    val navTint = if (settings.navAccentColor != 0L) Color(settings.navAccentColor) else Color(0xFF60A5FA)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (settings.expandedShowArtwork) {
+                            NotchIconContainer(
+                                frameStyle = settings.expandedIconFrameStyle,
+                                size = artSize,
+                                accentColor = navTint
+                            ) {
+                                Icon(
+                                    imageVector = navDirectionIcon(com.falcon.notch.state.NavDirection.RIGHT),
+                                    contentDescription = null,
+                                    tint = navTint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isAr) "بعد 250 متر" else "In 250 m",
+                                color = navTint,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = TextStyle(shadow = glassTextShadowFor(navTint))
+                            )
+                            Text(
+                                text = if (isAr) "اتجه يميناً نحو طريق الكورنيش" else "Turn right onto Corniche Rd",
+                                color = primaryFg,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(shadow = glassTextShadowFor(primaryFg))
+                            )
+                            Text(
+                                text = if (isAr) "الوصول خلال 12 دقيقة" else "12 min • 5.4 km",
+                                color = mutedFg,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text(
+                            text = if (isAr) "فتح" else "Open",
+                            color = navTint,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                6 -> {
+                    // Download live preview honoring downloadAccentColor!
+                    val dlTint = if (settings.downloadAccentColor != 0L) Color(settings.downloadAccentColor) else Color(0xFF22D3EE)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (settings.expandedShowArtwork) {
+                                NotchIconContainer(
+                                    frameStyle = settings.expandedIconFrameStyle,
+                                    size = 36.dp,
+                                    accentColor = dlTint
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, tint = dlTint, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            NotchMarqueeText(
+                                text = if (isAr) "تحديث النظام • Falcon.apk" else "FalconUpdate_v2.apk",
+                                color = primaryFg,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "72%",
+                                color = dlTint,
+                                style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", shadow = glassTextShadowFor(dlTint))
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { 0.72f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = dlTint,
+                            trackColor = primaryFg.copy(alpha = 0.16f)
+                        )
+                    }
+                }
+
+                7 -> {
+                    // System / Charging live preview honoring systemPopupAccentColor!
+                    val sysTint = if (settings.systemPopupAccentColor != 0L) Color(settings.systemPopupAccentColor) else Color(0xFF22C55E)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (settings.expandedShowArtwork) {
+                                NotchIconContainer(
+                                    frameStyle = settings.expandedIconFrameStyle,
+                                    size = 38.dp,
+                                    accentColor = sysTint
+                                ) {
+                                    Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = sysTint, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isAr) "الشحن السريع نشط" else "Fast Charging Active",
+                                    color = primaryFg,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(shadow = glassTextShadowFor(primaryFg))
+                                )
+                                Text(
+                                    text = "84%",
+                                    color = sysTint,
+                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", shadow = glassTextShadowFor(sysTint))
+                                )
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { 0.84f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = sysTint,
+                            trackColor = primaryFg.copy(alpha = 0.16f)
+                        )
                     }
                 }
 
@@ -1578,9 +1776,9 @@ private fun NotificationTrayRow(
             )
             .clip(RoundedCornerShape(13.dp))
             .background(
-                if (isEditorial) Color(0xFF04070D).copy(alpha = 0.26f)
-                else if (primaryFg.luminance() > 0.45f) Color(0xFF04070D).copy(alpha = 0.34f)
-                else Color.White.copy(alpha = 0.48f)
+                if (isEditorial) Color(0xFF0A0F1A).copy(alpha = 0.24f)
+                else if (primaryFg.luminance() > 0.45f) Color(0xFF0A0F1A).copy(alpha = 0.26f)
+                else Color.White.copy(alpha = 0.46f)
             )
             .border(
                 0.8.dp,
@@ -1854,9 +2052,9 @@ private fun NotificationExpandedBody(
                     }
                 }
                 val msgSurfaceBg = when {
-                    isLightCard -> Color.White.copy(alpha = 0.52f)
-                    settings.expandedCardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
-                    else -> Color(0xFF04070D).copy(alpha = 0.36f)
+                    isLightCard -> Color.White.copy(alpha = 0.48f)
+                    settings.expandedCardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.38f)
+                    else -> Color(0xFF0A0F1A).copy(alpha = 0.28f)
                 }
                 val msgSurfaceBorder = when (settings.expandedCardStyle) {
                     ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.20f)
@@ -1935,9 +2133,9 @@ private fun NotificationExpandedBody(
         if (settings.enableQuickReply && notif.replyAction != null) {
             val replyStyle = settings.expandedCardStyle
             val replyBg = when {
-                isLightCard -> Color.White.copy(alpha = 0.54f)
-                replyStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
-                else -> Color(0xFF04070D).copy(alpha = 0.36f)
+                isLightCard -> Color.White.copy(alpha = 0.50f)
+                replyStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.38f)
+                else -> Color(0xFF0A0F1A).copy(alpha = 0.28f)
             }
             val replyBorder = when (replyStyle) {
                 ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.32f)
@@ -2324,6 +2522,7 @@ private fun MusicExpandedBody(
 private fun CallExpandedBody(
     call: IslandActivity.ActiveCall,
     cardStyle: ExpandedCardStyle,
+    settings: NotchSettings,
     engine: IslandStateEngine,
     showArtwork: Boolean = true,
     isCardVisible: Boolean = true
@@ -2333,6 +2532,9 @@ private fun CallExpandedBody(
     val isNeon = cardStyle == ExpandedCardStyle.NEON_STUDIO
     val primaryFg = LocalCardPrimaryFg.current
     val mutedFg = LocalCardMutedFg.current
+    val callAccent = if (settings.callAccentColor != 0L) Color(settings.callAccentColor) else Color(0xFF22C55E)
+    val callDecline = if (settings.callDeclineColor != 0L) Color(settings.callDeclineColor) else Color(0xFFEF4444)
+    val callerFg = if (settings.callTextColor != 0L) Color(settings.callTextColor) else primaryFg
     var elapsedSec by remember(call.id, call.startedAtMs) {
         mutableLongStateOf(((System.currentTimeMillis() - call.startedAtMs) / 1000L).coerceAtLeast(0L))
     }
@@ -2374,10 +2576,10 @@ private fun CallExpandedBody(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(if (isEditorial) Color.Transparent else Color(0xFF60A5FA).copy(alpha = 0.25f))
+                            .background(if (isEditorial) Color.Transparent else callAccent.copy(alpha = 0.25f))
                             .then(
                                 if (isEditorial) Modifier.border(1.dp, primaryFg.copy(alpha = 0.30f), CircleShape)
-                                else if (isNeon) Modifier.border(1.dp, Color(0xFF60A5FA), CircleShape)
+                                else if (isNeon) Modifier.border(1.dp, callAccent, CircleShape)
                                 else Modifier
                             ),
                         contentAlignment = Alignment.Center
@@ -2385,7 +2587,7 @@ private fun CallExpandedBody(
                         Icon(
                             Icons.Rounded.Call,
                             contentDescription = null,
-                            tint = if (isEditorial) primaryFg else Color(0xFF7DD3FC),
+                            tint = if (isEditorial && settings.callAccentColor == 0L) primaryFg else callAccent,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -2394,7 +2596,7 @@ private fun CallExpandedBody(
             Column(modifier = Modifier.weight(1f)) {
                 NotchMarqueeText(
                     text = call.callerName,
-                    color = primaryFg,
+                    color = callerFg,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -2409,11 +2611,12 @@ private fun CallExpandedBody(
             if (!call.isIncoming) {
                 Text(
                     text = String.format(Locale.US, "%02d:%02d", elapsedSec / 60, elapsedSec % 60),
-                    color = Color(0xFF7DD3FC),
+                    color = callAccent,
                     style = TextStyle(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
+                        fontFeatureSettings = "tnum",
+                        shadow = glassTextShadowFor(callAccent)
                     )
                 )
             }
@@ -2429,13 +2632,13 @@ private fun CallExpandedBody(
                         engine.systemBridge?.openPendingIntent(call.declineIntent)
                         engine.collapse()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                    colors = ButtonDefaults.buttonColors(containerColor = callDecline),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.CallEnd, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.CallEnd, contentDescription = null, tint = contrastContentColor(callDecline), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(strings.declineBtn, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(strings.declineBtn, color = contrastContentColor(callDecline), fontWeight = FontWeight.Bold)
                 }
             }
             if (call.answerIntent != null) {
@@ -2444,13 +2647,13 @@ private fun CallExpandedBody(
                         engine.systemBridge?.openPendingIntent(call.answerIntent)
                         engine.collapse()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                    colors = ButtonDefaults.buttonColors(containerColor = callAccent),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Call, contentDescription = null, tint = contrastContentColor(callAccent), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(strings.answerBtn, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(strings.answerBtn, color = contrastContentColor(callAccent), fontWeight = FontWeight.Bold)
                 }
             } else if (call.contentIntent != null) {
                 Button(
@@ -2458,11 +2661,11 @@ private fun CallExpandedBody(
                         engine.systemBridge?.openPendingIntent(call.contentIntent)
                         engine.collapse()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8)),
+                    colors = ButtonDefaults.buttonColors(containerColor = callAccent),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(strings.openAppBtn, color = Color(0xFF060A14), fontWeight = FontWeight.Bold)
+                    Text(strings.openAppBtn, color = contrastContentColor(callAccent), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -2473,14 +2676,16 @@ private fun CallExpandedBody(
 private fun DownloadExpandedBody(
     dl: IslandActivity.DownloadActivity,
     cardStyle: ExpandedCardStyle,
+    settings: NotchSettings,
     engine: IslandStateEngine,
     showArtwork: Boolean = true
 ) {
     val isEditorial = cardStyle == ExpandedCardStyle.EDITORIAL_MONO
     val primaryFg = LocalCardPrimaryFg.current
-    val dlAccent = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA)
+    val dlAccent = when {
+        settings.downloadAccentColor != 0L -> Color(settings.downloadAccentColor)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> primaryFg
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA)
         else -> Color(0xFF22D3EE)
     }
     val pct = if (dl.max > 0) (dl.progress.toFloat() / dl.max.toFloat()).coerceIn(0f, 1f) else 0f
@@ -2506,7 +2711,7 @@ private fun DownloadExpandedBody(
             )
             Text(
                 text = "${(pct * 100).toInt()}%",
-                color = if (isEditorial) Color(0xFF60A5FA) else dlAccent,
+                color = if (isEditorial && settings.downloadAccentColor == 0L) Color(0xFF60A5FA) else dlAccent,
                 style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
             )
         }
@@ -2526,6 +2731,7 @@ private fun DownloadExpandedBody(
 private fun NavigationExpandedBody(
     nav: IslandActivity.NavigationActivity,
     cardStyle: ExpandedCardStyle,
+    settings: NotchSettings,
     engine: IslandStateEngine,
     showArtwork: Boolean = true
 ) {
@@ -2534,7 +2740,11 @@ private fun NavigationExpandedBody(
     val isNeon = cardStyle == ExpandedCardStyle.NEON_STUDIO
     val primaryFg = LocalCardPrimaryFg.current
     val mutedFg = LocalCardMutedFg.current
-    val navAccent = if (isEditorial) primaryFg else Color(0xFF60A5FA)
+    val navAccent = when {
+        settings.navAccentColor != 0L -> Color(settings.navAccentColor)
+        isEditorial -> primaryFg
+        else -> Color(0xFF60A5FA)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2550,10 +2760,10 @@ private fun NavigationExpandedBody(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isEditorial) Color.Transparent else Color(0xFF60A5FA).copy(alpha = 0.24f))
+                    .background(if (isEditorial) Color.Transparent else navAccent.copy(alpha = 0.24f))
                     .then(
                         if (isEditorial) Modifier.border(1.dp, primaryFg.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
-                        else if (isNeon) Modifier.border(1.dp, Color(0xFF60A5FA), RoundedCornerShape(12.dp))
+                        else if (isNeon) Modifier.border(1.dp, navAccent, RoundedCornerShape(12.dp))
                         else Modifier
                     ),
                 contentAlignment = Alignment.Center
@@ -2569,7 +2779,7 @@ private fun NavigationExpandedBody(
         Column(modifier = Modifier.weight(1f)) {
             NotchMarqueeText(
                 text = nav.distanceText.ifBlank { strings.navFallbackLabel },
-                color = Color(0xFF60A5FA),
+                color = navAccent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -2584,19 +2794,24 @@ private fun NavigationExpandedBody(
                 NotchMarqueeText(text = nav.etaText, color = mutedFg, fontSize = 11.sp)
             }
         }
-        Text(strings.openAppBtn, color = Color(0xFF60A5FA), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+        Text(strings.openAppBtn, color = navAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun SystemPopupExpandedBody(
     popup: IslandActivity.SystemPopup,
-    cardStyle: ExpandedCardStyle
+    cardStyle: ExpandedCardStyle,
+    settings: NotchSettings
 ) {
     val isEditorial = cardStyle == ExpandedCardStyle.EDITORIAL_MONO
     val isNeon = cardStyle == ExpandedCardStyle.NEON_STUDIO
     val primaryFg = LocalCardPrimaryFg.current
-    val accent = if (isEditorial) primaryFg else Color(popup.accentColor)
+    val accent = when {
+        settings.systemPopupAccentColor != 0L -> Color(settings.systemPopupAccentColor)
+        isEditorial -> primaryFg
+        else -> Color(popup.accentColor)
+    }
     val icon = when (popup.kind) {
         SystemPopupKind.CHARGING -> Icons.Rounded.BatteryChargingFull
         SystemPopupKind.LOW_BATTERY -> Icons.Rounded.BatteryAlert
@@ -2729,14 +2944,16 @@ private fun NetSpeedExpandedBody(
 private fun TimerExpandedBody(
     activeTimer: IslandActivity.TimerActivity,
     cardStyle: ExpandedCardStyle,
+    settings: NotchSettings,
     engine: IslandStateEngine
 ) {
     val strings = LocalStrings.current
     val isEditorial = cardStyle == ExpandedCardStyle.EDITORIAL_MONO
     val primaryFg = LocalCardPrimaryFg.current
-    val timerAccent = when (cardStyle) {
-        ExpandedCardStyle.EDITORIAL_MONO -> primaryFg
-        ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA)
+    val timerAccent = when {
+        settings.timerAccentColor != 0L -> Color(settings.timerAccentColor)
+        cardStyle == ExpandedCardStyle.EDITORIAL_MONO -> primaryFg
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF60A5FA)
         else -> Color(0xFFF59E0B)
     }
     val mm = activeTimer.remainingSeconds / 60
@@ -2826,6 +3043,7 @@ private fun TimerExpandedBody(
 private fun PocketExpandedBody(
     items: List<PocketItem>,
     cardStyle: ExpandedCardStyle,
+    settings: NotchSettings,
     engine: IslandStateEngine,
     pocketRepository: PocketRepository,
     availablePanelMaxDp: Float = 440f
@@ -2839,9 +3057,9 @@ private fun PocketExpandedBody(
     val mutedFg = LocalCardMutedFg.current
     val isLightCard = primaryFg.red < 0.4f && primaryFg.green < 0.4f && primaryFg.blue < 0.4f
     val inputBg = when {
-        isLightCard -> Color.White.copy(alpha = 0.54f)
-        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
-        else -> Color(0xFF04070D).copy(alpha = 0.36f)
+        isLightCard -> Color.White.copy(alpha = 0.50f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.38f)
+        else -> Color(0xFF0A0F1A).copy(alpha = 0.28f)
     }
     val inputBorder = when (cardStyle) {
         ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.32f)
@@ -2850,12 +3068,13 @@ private fun PocketExpandedBody(
         ExpandedCardStyle.LIQUID_GLASS -> primaryFg.copy(alpha = 0.24f)
     }
     val itemBg = when {
-        isLightCard -> Color.White.copy(alpha = 0.48f)
-        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.40f)
-        else -> Color(0xFF04070D).copy(alpha = 0.32f)
+        isLightCard -> Color.White.copy(alpha = 0.46f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.34f)
+        else -> Color(0xFF0A0F1A).copy(alpha = 0.24f)
     }
-    val saveBg = if (isEditorial) primaryFg else Color(0xFF38BDF8)
-    val accentBlue = if (isLightCard) Color(0xFF0284C7) else Color(0xFF60A5FA)
+    val pocketCustomAccent = if (settings.pocketAccentColor != 0L) Color(settings.pocketAccentColor) else null
+    val saveBg = pocketCustomAccent ?: if (isEditorial) primaryFg else Color(0xFF38BDF8)
+    val accentBlue = pocketCustomAccent ?: if (isLightCard) Color(0xFF0284C7) else Color(0xFF60A5FA)
     val deleteTint = Color(0xFFEF4444)
     var noteInput by remember { mutableStateOf("") }
     var copiedId by remember { mutableStateOf<Long?>(null) }
@@ -2929,7 +3148,7 @@ private fun PocketExpandedBody(
             Icon(
                 Icons.Rounded.NoteAlt,
                 contentDescription = null,
-                tint = if (isEditorial) primaryFg else Color(0xFF38BDF8),
+                tint = pocketCustomAccent ?: if (isEditorial) primaryFg else Color(0xFF38BDF8),
                 modifier = Modifier
                     .padding(bottom = 9.dp)
                     .size(16.dp)
@@ -3142,9 +3361,9 @@ private fun PocketItemReaderCard(
     val itemAccent = if (item.isNote) Color(0xFFFBBF24) else Color(0xFF60A5FA)
     val isLightReader = primaryFg.luminance() < 0.45f
     val readerBg = when {
-        isLightReader -> Color.White.copy(alpha = 0.54f)
-        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.44f)
-        else -> Color(0xFF04070D).copy(alpha = 0.36f)
+        isLightReader -> Color.White.copy(alpha = 0.50f)
+        cardStyle == ExpandedCardStyle.NEON_STUDIO -> Color(0xFF060B18).copy(alpha = 0.38f)
+        else -> Color(0xFF0A0F1A).copy(alpha = 0.28f)
     }
     val readerBorder = when (cardStyle) {
         ExpandedCardStyle.EDITORIAL_MONO -> primaryFg.copy(alpha = 0.20f)

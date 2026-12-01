@@ -1023,6 +1023,16 @@ private fun resolveNotchAccent(
                 CalibrationPreviewMode.MUSIC_PILL ->
                     if (settings.musicAccentColor != 0L) Color(settings.musicAccentColor)
                     else Color(if (settings.musicWaveColor != 0L) settings.musicWaveColor else 0xFFFF3B30L)
+                CalibrationPreviewMode.CALL_PILL ->
+                    if (settings.callAccentColor != 0L) Color(settings.callAccentColor) else Color(0xFF22C55E)
+                CalibrationPreviewMode.TIMER_PILL ->
+                    if (settings.timerAccentColor != 0L) Color(settings.timerAccentColor) else Color(0xFFF59E0B)
+                CalibrationPreviewMode.NAV_PILL ->
+                    if (settings.navAccentColor != 0L) Color(settings.navAccentColor) else Color(0xFF60A5FA)
+                CalibrationPreviewMode.DOWNLOAD_PILL ->
+                    if (settings.downloadAccentColor != 0L) Color(settings.downloadAccentColor) else Color(0xFF22D3EE)
+                CalibrationPreviewMode.SYSTEM_PILL ->
+                    if (settings.systemPopupAccentColor != 0L) Color(settings.systemPopupAccentColor) else Color(0xFF22C55E)
                 CalibrationPreviewMode.PILL_RING ->
                     if (settings.idleAccentColor != 0L) Color(settings.idleAccentColor)
                     else if (glassStyle == com.falcon.notch.data.GlassStyle.DYNAMIC_AUTO) Color(0xFF60A5FA)
@@ -1034,6 +1044,16 @@ private fun resolveNotchAccent(
                 Color(settings.musicAccentColor)
             activeForDisplay is IslandActivity.IncomingNotification && settings.notifAccentColor != 0L ->
                 Color(settings.notifAccentColor)
+            activeForDisplay is IslandActivity.ActiveCall && settings.callAccentColor != 0L ->
+                Color(settings.callAccentColor)
+            activeForDisplay is IslandActivity.TimerActivity && settings.timerAccentColor != 0L ->
+                Color(settings.timerAccentColor)
+            activeForDisplay is IslandActivity.NavigationActivity && settings.navAccentColor != 0L ->
+                Color(settings.navAccentColor)
+            activeForDisplay is IslandActivity.DownloadActivity && settings.downloadAccentColor != 0L ->
+                Color(settings.downloadAccentColor)
+            activeForDisplay is IslandActivity.SystemPopup && settings.systemPopupAccentColor != 0L ->
+                Color(settings.systemPopupAccentColor)
             else -> Color(activeForDisplay.accentColor)
         }
     }
@@ -1062,6 +1082,16 @@ private fun computeCompactWidthDp(
                 (baseW + 20f).coerceIn(96f, minOf(204f, maxCompactW))
             CalibrationPreviewMode.MUSIC_PILL ->
                 (baseW + 14f).coerceIn(92f, minOf(212f, maxCompactW))
+            CalibrationPreviewMode.CALL_PILL ->
+                (baseW + 30f).coerceIn(112f, minOf(220f, maxCompactW))
+            CalibrationPreviewMode.TIMER_PILL ->
+                (baseW + 20f).coerceIn(104f, minOf(210f, maxCompactW))
+            CalibrationPreviewMode.NAV_PILL ->
+                (baseW + 22f).coerceIn(104f, minOf(212f, maxCompactW))
+            CalibrationPreviewMode.DOWNLOAD_PILL ->
+                (baseW + 22f).coerceIn(104f, minOf(212f, maxCompactW))
+            CalibrationPreviewMode.SYSTEM_PILL ->
+                (baseW + 32f).coerceIn(112f, minOf(220f, maxCompactW))
         }
         isScrubVisible -> (baseW + 34f).coerceIn(124f, minOf(216f, maxCompactW))
         isGamingModeActive -> (baseW + 18f).coerceIn(96f, minOf(204f, maxCompactW))

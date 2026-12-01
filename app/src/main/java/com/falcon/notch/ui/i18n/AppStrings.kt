@@ -357,6 +357,43 @@ interface FalconStrings {
     val themeDeletedToast: String
     val emptySavedThemes: String
     val applyBtn: String
+
+    // Design Studio v3: Sticky Live Stage, 4-Tab Workspace & All Features
+    val studioTabColors: String
+    val studioTabCardShapes: String
+    val studioTabLayout: String
+    val studioTabThemes: String
+    val stageNotchPill: String
+    val stageExpandedCard: String
+    val stagePreviewLiveOverlay: String
+    val stageCloseLiveOverlay: String
+    val stageEditingPrefix: String
+    val featureIdle: String
+    val featureNotif: String
+    val featureMusic: String
+    val featureCall: String
+    val featureTimer: String
+    val featureNav: String
+    val featureDownload: String
+    val featureSystem: String
+    val featurePocket: String
+    val modeColorCallAccent: String
+    val modeColorCallDecline: String
+    val modeColorCallText: String
+    val modeColorFeatureAccent: String
+    val modeCardBodyGroup: String
+    val modeFeatureColorsGroup: String
+    val modeCardElementsGroup: String
+    val modeCompactSizeGroup: String
+    val modeCardSizeGroup: String
+    val modeInnerAdjustGroup: String
+    val modeSpeedAndResetGroup: String
+    val cardBgColorLabel: String
+    val cardRimColorLabel: String
+    val cardTextColorLabel: String
+    val globalNotchBgLabel: String
+    val globalNotchRimLabel: String
+    val globalGlassHint: String
 }
 
 object ArabicStrings : FalconStrings {
@@ -698,6 +735,42 @@ object ArabicStrings : FalconStrings {
     override val themeDeletedToast: String = "تم حذف الثيم"
     override val emptySavedThemes: String = "لم تحفظ ثيمات بعد — عدّل ألوانك وأشكالك واضغط حفظ."
     override val applyBtn: String = "تطبيق"
+
+    override val studioTabColors: String = "الألوان"
+    override val studioTabCardShapes: String = "الأشكال"
+    override val studioTabLayout: String = "المقاسات"
+    override val studioTabThemes: String = "القوالب"
+    override val stageNotchPill: String = "النوتش"
+    override val stageExpandedCard: String = "الكارت"
+    override val stagePreviewLiveOverlay: String = "عرض فوق"
+    override val stageCloseLiveOverlay: String = "إغلاق فوق"
+    override val stageEditingPrefix: String = "بتعدل:"
+    override val featureIdle: String = "العادي"
+    override val featureNotif: String = "الرسائل"
+    override val featureMusic: String = "المزيكا"
+    override val featureCall: String = "المكالمات"
+    override val featureTimer: String = "المؤقت"
+    override val featureNav: String = "الخرائط"
+    override val featureDownload: String = "التحميل"
+    override val featureSystem: String = "الشحن"
+    override val featurePocket: String = "الجيب"
+    override val modeColorCallAccent: String = "لون المكالمة والرد"
+    override val modeColorCallDecline: String = "لون زر الإنهاء"
+    override val modeColorCallText: String = "لون اسم المتصل"
+    override val modeColorFeatureAccent: String = "لون الأيقونة والمؤشر"
+    override val modeCardBodyGroup: String = "ستايل ولون الزجاج (النوتش والكارت)"
+    override val modeFeatureColorsGroup: String = "ألوان الميزة المختارة"
+    override val modeCardElementsGroup: String = "عناصر الكارت المفتوح"
+    override val modeCompactSizeGroup: String = "مكان ومقاس النوتش الصغير"
+    override val modeCardSizeGroup: String = "مقاس وزوايا الكارت المفتوح"
+    override val modeInnerAdjustGroup: String = "ضبط المحتوى الداخلي"
+    override val modeSpeedAndResetGroup: String = "السرعة والاهتزاز وإعادة الضبط"
+    override val cardBgColorLabel: String = "خلفية الكارت"
+    override val cardRimColorLabel: String = "برواز الكارت"
+    override val cardTextColorLabel: String = "نص الكارت"
+    override val globalNotchBgLabel: String = "لون الزجاج"
+    override val globalNotchRimLabel: String = "إطار الزجاج"
+    override val globalGlassHint: String = "كل تعديل بيظهر لايف فوراً في المعاينة فوق"
 }
 
 object EnglishStrings : FalconStrings {
@@ -1039,6 +1112,42 @@ object EnglishStrings : FalconStrings {
     override val themeDeletedToast: String = "Theme deleted"
     override val emptySavedThemes: String = "No saved themes yet — customize colors & shapes then tap Save."
     override val applyBtn: String = "Apply"
+
+    override val studioTabColors: String = "Colors"
+    override val studioTabCardShapes: String = "Shapes"
+    override val studioTabLayout: String = "Sizes"
+    override val studioTabThemes: String = "Themes"
+    override val stageNotchPill: String = "Notch"
+    override val stageExpandedCard: String = "Card"
+    override val stagePreviewLiveOverlay: String = "Live Top"
+    override val stageCloseLiveOverlay: String = "Hide Top"
+    override val stageEditingPrefix: String = "Editing:"
+    override val featureIdle: String = "Idle"
+    override val featureNotif: String = "Alerts"
+    override val featureMusic: String = "Music"
+    override val featureCall: String = "Calls"
+    override val featureTimer: String = "Timer"
+    override val featureNav: String = "Maps"
+    override val featureDownload: String = "Downloads"
+    override val featureSystem: String = "Charging"
+    override val featurePocket: String = "Pocket"
+    override val modeColorCallAccent: String = "Call & Answer"
+    override val modeColorCallDecline: String = "End / Decline"
+    override val modeColorCallText: String = "Caller Name"
+    override val modeColorFeatureAccent: String = "Feature Accent"
+    override val modeCardBodyGroup: String = "Glass Finish & Card Colors"
+    override val modeFeatureColorsGroup: String = "Selected Feature Colors"
+    override val modeCardElementsGroup: String = "Expanded Card Elements"
+    override val modeCompactSizeGroup: String = "Compact Notch Position & Size"
+    override val modeCardSizeGroup: String = "Expanded Card Size & Corners"
+    override val modeInnerAdjustGroup: String = "Inner Content Fine-Tuning"
+    override val modeSpeedAndResetGroup: String = "Speed, Haptics & Reset"
+    override val cardBgColorLabel: String = "Card Fill"
+    override val cardRimColorLabel: String = "Card Rim"
+    override val cardTextColorLabel: String = "Card Text"
+    override val globalNotchBgLabel: String = "Glass Fill"
+    override val globalNotchRimLabel: String = "Glass Rim"
+    override val globalGlassHint: String = "Every edit updates the live preview above instantly"
 }
 
 fun stringsFor(language: AppLanguage): FalconStrings =
