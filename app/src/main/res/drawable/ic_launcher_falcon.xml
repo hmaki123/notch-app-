@@ -1,0 +1,66 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Deep obsidian rounded background -->
+    <path
+        android:pathData="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="10"
+                android:startY="10"
+                android:endX="98"
+                android:endY="98"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#11192C" />
+                <item android:offset="0.55" android:color="#080C17" />
+                <item android:offset="1.0" android:color="#0B1528" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft luminous liquid glass glow halo -->
+    <path
+        android:pathData="M22,38 L86,38 Q98,38 98,54 Q98,70 86,70 L22,70 Q10,70 10,54 Q10,38 22,38 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#6638BDF8">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="16"
+                android:startY="38"
+                android:endX="92"
+                android:endY="70"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#2E38BDF8" />
+                <item android:offset="0.5" android:color="#1A818CF8" />
+                <item android:offset="1.0" android:color="#2E22D3EE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner glossy notch capsule -->
+    <path
+        android:pathData="M26,43 L82,43 Q92,43 92,54 Q92,65 82,65 L26,65 Q16,65 16,54 Q16,43 26,43 Z"
+        android:fillColor="#E6060A12"
+        android:strokeWidth="1.2"
+        android:strokeColor="#80FFFFFF" />
+
+    <!-- Camera lens dot -->
+    <path
+        android:pathData="M34,54 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+        android:fillColor="#1E293B"
+        android:strokeWidth="1"
+        android:strokeColor="#38BDF8" />
+    <path
+        android:pathData="M32.5,52.5 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"
+        android:fillColor="#7DD3FC" />
+
+    <!-- Soundwave bars inside notch -->
+    <path
+        android:pathData="M56,51 L56,57 M62,48 L62,60 M68,50 L68,58 M74,47 L74,61 M80,52 L80,56"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeColor="#38BDF8" />
+</vector>

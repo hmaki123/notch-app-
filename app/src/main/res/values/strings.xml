@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Falcon Notch</string>
+    <string name="accessibility_service_label">Falcon Notch — Liquid Glass Island</string>
+    <string name="accessibility_service_description">Displays the Liquid Glass Dynamic Island over your camera cutout, detects games for Smart Gaming Mode, and powers notch gestures like lock screen and screenshot.</string>
+    <string name="notification_listener_label">Falcon Notch Notifications &amp; Media</string>
+</resources>

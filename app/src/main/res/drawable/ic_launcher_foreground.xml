@@ -1,0 +1,50 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered well inside adaptive-icon safe circle (26..82 = 56dp wide) so custom launcher frames never clip! -->
+    <path
+        android:pathData="M36,43 L72,43 Q82,43 82,54 Q82,65 72,65 L36,65 Q26,65 26,54 Q26,43 36,43 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#8838BDF8">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26"
+                android:startY="43"
+                android:endX="82"
+                android:endY="65"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F20D172B" />
+                <item android:offset="0.5" android:color="#F505080F" />
+                <item android:offset="1.0" android:color="#F211213B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top specular glass reflection -->
+    <path
+        android:pathData="M36,45.2 L72,45.2"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:strokeColor="#70FFFFFF" />
+    <!-- Center camera punch-hole ring -->
+    <path
+        android:pathData="M54,54 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
+        android:fillColor="#0E172A"
+        android:strokeWidth="1.1"
+        android:strokeColor="#5838BDF8" />
+    <path
+        android:pathData="M52.8,52.8 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"
+        android:fillColor="#7DD3FC" />
+    <!-- Left glowing orb dot -->
+    <path
+        android:pathData="M37,54 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
+        android:fillColor="#38BDF8" />
+    <!-- Right soundwave bars -->
+    <path
+        android:pathData="M65,51.5 L65,56.5 M69,49 L69,59 M73,50.5 L73,57.5 M77,52 L77,56"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeColor="#38BDF8" />
+</vector>
