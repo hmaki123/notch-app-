@@ -73,15 +73,15 @@ class IslandAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Self-heal NotificationListener binding whenever AccessibilityService connects
+        // Self-heal NotificationListener binding whenever AccessibilityService connects (breaks XOS 90s penalty!)
         serviceScope.launch {
-            val cn = ComponentName(this@IslandAccessibilityService, IslandNotificationListener::class.java)
-            repeat(5) { attempt ->
+            repeat(4) { attempt ->
                 if (engine.snapshot.value.isNotificationListenerConnected) return@launch
-                if (PermissionUtils.isNotificationListenerEnabled(this@IslandAccessibilityService)) {
-                    runCatching { NotificationListenerService.requestRebind(cn) }
-                }
-                delay(2000L * (attempt + 1))
+                NotchKeepAliveHelper.healNotificationListenerIfStuck(
+                    context = this@IslandAccessibilityService,
+                    forceImmediate = (attempt == 0)
+                )
+                delay(2200L * (attempt + 1))
             }
         }
     }

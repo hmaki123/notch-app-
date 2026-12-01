@@ -16,6 +16,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -56,9 +57,27 @@ object NotchKeepAliveHelper {
     private const val PERIODIC_INTERVAL_MS = 15L * 60L * 1000L
 
     private val guardianScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val notifHealMutex = Mutex()
     private val accHealMutex = Mutex()
     @Volatile
+    private var lastNotifHealElapsedMs: Long = 0L
+    @Volatile
     private var lastAccHealElapsedMs: Long = 0L
+
+    fun ensureListenerComponentEnabled(context: Context) {
+        runCatching {
+            val appCtx = context.applicationContext
+            val pm = appCtx.packageManager
+            val cn = ComponentName(appCtx, IslandNotificationListener::class.java)
+            if (pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                pm.setComponentEnabledSetting(
+                    cn,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
+    }
 
     fun shouldStayAlive(context: Context): Boolean {
         val app = runCatching { FalconNotchApp.instance }.getOrNull() ?: return false
@@ -72,6 +91,7 @@ object NotchKeepAliveHelper {
 
     fun ensureRunningIfEligible(context: Context) {
         val appCtx = context.applicationContext
+        ensureListenerComponentEnabled(appCtx)
         if (!shouldStayAlive(appCtx)) {
             stopAll(appCtx)
             return
@@ -186,6 +206,7 @@ object NotchKeepAliveHelper {
 
     fun requestNotificationRebindIfNeeded(context: Context) {
         val appCtx = context.applicationContext
+        ensureListenerComponentEnabled(appCtx)
         val app = runCatching { FalconNotchApp.instance }.getOrNull() ?: return
         healLockStateNow(appCtx)
         val snap = app.stateEngine.snapshot.value
@@ -200,6 +221,62 @@ object NotchKeepAliveHelper {
             !snap.isOverlayHostConnected
         ) {
             app.stateEngine.notifyOverlayPermissionChanged()
+        }
+    }
+
+    /**
+     * Breaks out of OEM ActivityManager's 90s-900s `mRestartingServices` penalty after Recents swipe:
+     * When XOS kills the process, `IslandNotificationListener` is NOT snoozed, so `requestRebind()` alone
+     * is ignored by Android `ManagedServices`. Briefly cycling `COMPONENT_ENABLED_STATE_DISABLED -> ENABLED`
+     * with `DONT_KILL_APP` forces `NotificationManagerService` to drop the dead `ServiceRecord` and rebind
+     * `IslandNotificationListener` into our live process in ~350ms without touching user permissions!
+     */
+    suspend fun healNotificationListenerIfStuck(context: Context, forceImmediate: Boolean = false) {
+        val appCtx = context.applicationContext
+        ensureListenerComponentEnabled(appCtx)
+        val app = runCatching { FalconNotchApp.instance }.getOrNull() ?: return
+        if (!shouldStayAlive(appCtx)) return
+        if (!PermissionUtils.isNotificationListenerEnabled(appCtx)) return
+        if (app.stateEngine.snapshot.value.isNotificationListenerConnected) return
+
+        val cn = ComponentName(appCtx, IslandNotificationListener::class.java)
+        runCatching { NotificationListenerService.requestRebind(cn) }
+
+        if (!forceImmediate) {
+            delay(650L)
+        }
+        if (app.stateEngine.snapshot.value.isNotificationListenerConnected) return
+
+        notifHealMutex.withLock {
+            if (!shouldStayAlive(appCtx) ||
+                !PermissionUtils.isNotificationListenerEnabled(appCtx) ||
+                app.stateEngine.snapshot.value.isNotificationListenerConnected
+            ) {
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            val cooldown = if (forceImmediate) 2_500L else 4_500L
+            if (now - lastNotifHealElapsedMs < cooldown) return
+            lastNotifHealElapsedMs = now
+
+            val pm = appCtx.packageManager
+            runCatching {
+                try {
+                    pm.setComponentEnabledSetting(
+                        cn,
+                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                    delay(300L)
+                } finally {
+                    pm.setComponentEnabledSetting(
+                        cn,
+                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+                NotificationListenerService.requestRebind(cn)
+            }
         }
     }
 
@@ -219,6 +296,7 @@ object NotchKeepAliveHelper {
             try {
                 if (!shouldStayAlive(appCtx)) return@launch
                 requestNotificationRebindIfNeeded(appCtx)
+                healNotificationListenerIfStuck(appCtx, forceImmediate = forceImmediateAccHeal)
 
                 if (!BankGuard.paused.value &&
                     app.stateEngine.settings.value.masterEnabled &&
@@ -288,6 +366,7 @@ class NotchKeepAliveService : Service() {
     }
 
     private var screenReceiverRegistered = false
+    private val serviceWatchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val screenHealReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
@@ -296,7 +375,7 @@ class NotchKeepAliveService : Service() {
                 Intent.ACTION_USER_PRESENT,
                 Intent.ACTION_USER_UNLOCKED -> {
                     NotchKeepAliveHelper.healLockStateNow(context)
-                    NotchKeepAliveHelper.requestNotificationRebindIfNeeded(context)
+                    NotchKeepAliveHelper.ensureServicesHealthyAsync(context)
                 }
             }
         }
@@ -317,7 +396,18 @@ class NotchKeepAliveService : Service() {
             return START_NOT_STICKY
         }
         NotchKeepAliveHelper.schedulePeriodicGuardian(this)
-        NotchKeepAliveHelper.requestNotificationRebindIfNeeded(this)
+        NotchKeepAliveHelper.ensureServicesHealthyAsync(this)
+        // Event-driven self-heal watchdog: runs ONLY while NotificationListener is disconnected (0% idle CPU once bound!)
+        serviceWatchScope.launch {
+            val retryDelays = longArrayOf(1200L, 3500L, 6500L)
+            for (waitMs in retryDelays) {
+                delay(waitMs)
+                val app = runCatching { FalconNotchApp.instance }.getOrNull() ?: break
+                if (app.stateEngine.snapshot.value.isNotificationListenerConnected) break
+                if (!NotchKeepAliveHelper.shouldStayAlive(this@NotchKeepAliveService)) break
+                NotchKeepAliveHelper.healNotificationListenerIfStuck(this@NotchKeepAliveService)
+            }
+        }
         return START_STICKY
     }
 
@@ -333,6 +423,7 @@ class NotchKeepAliveService : Service() {
             runCatching { unregisterReceiver(screenHealReceiver) }
             screenReceiverRegistered = false
         }
+        serviceWatchScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         super.onDestroy()
     }
 

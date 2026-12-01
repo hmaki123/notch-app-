@@ -67,6 +67,7 @@ class IslandNotificationListener : NotificationListenerService(), MediaActionBri
     private val appNameCache = LruCache<String, String>(128)
     private val appIconCache = LruCache<String, Bitmap>(48)
     private val autoClearedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val catchUpDeliveredPosts = ConcurrentHashMap.newKeySet<String>()
 
     private val controllerLock = Any()
     private var mediaSessionManager: MediaSessionManager? = null
@@ -96,8 +97,17 @@ class IslandNotificationListener : NotificationListenerService(), MediaActionBri
         startOverlayHostArbitration()
         setupMediaSessions()
         runCatching {
+            val nowMs = System.currentTimeMillis()
             activeNotifications?.forEach { sbn ->
-                if (sbn.isOngoing) handleNotification(sbn, isInitialSync = true)
+                if (sbn.isOngoing) {
+                    handleNotification(sbn, isInitialSync = true)
+                } else if ((nowMs - sbn.postTime) in 0L..15_000L) {
+                    // Catch up any fresh notification that arrived during the ~1s Recents-swipe respawn window!
+                    val postSignature = "${sbn.key}_${sbn.postTime}"
+                    if (catchUpDeliveredPosts.add(postSignature)) {
+                        handleNotification(sbn, isInitialSync = false)
+                    }
+                }
             }
         }
     }
