@@ -54,6 +54,7 @@ object NotchKeepAliveHelper {
     private const val JOB_ID_INSTANT_REVIVE = 6405
     private const val REQ_REBIND_ALARM = 6411
     private const val REQ_REBIND_ALARM_BACKUP = 6412
+    private const val REQ_FGS_REVIVE_ALARM = 6413
     private const val PERIODIC_INTERVAL_MS = 15L * 60L * 1000L
 
     private val guardianScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -156,17 +157,56 @@ object NotchKeepAliveHelper {
         startForegroundGuardian(appCtx)
         runCatching {
             val js = appCtx.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
-            val reviveJob = JobInfo.Builder(
+            val builder = JobInfo.Builder(
                 JOB_ID_INSTANT_REVIVE,
                 ComponentName(appCtx, NotchKeepAliveJobService::class.java)
             )
-                .setMinimumLatency(150L)
-                .setOverrideDeadline(700L)
-                .build()
-            js?.schedule(reviveJob)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Expedited jobs execute immediately with BFGS quota and avoid Android 16 deadline warnings.
+                builder.setExpedited(true)
+            } else {
+                builder.setMinimumLatency(150L).setOverrideDeadline(700L)
+            }
+            js?.schedule(builder.build())
         }
-        scheduleRebindCheck(appCtx, delayMs = 1100L, requestCode = REQ_REBIND_ALARM)
-        scheduleRebindCheck(appCtx, delayMs = 4500L, requestCode = REQ_REBIND_ALARM_BACKUP)
+        scheduleForegroundServiceAlarm(appCtx, delayMs = 600L)
+        scheduleRebindCheck(appCtx, delayMs = 1300L, requestCode = REQ_REBIND_ALARM)
+        scheduleRebindCheck(appCtx, delayMs = 4200L, requestCode = REQ_REBIND_ALARM_BACKUP)
+    }
+
+    private fun scheduleForegroundServiceAlarm(appCtx: Context, delayMs: Long) {
+        if (!shouldStayAlive(appCtx)) return
+        runCatching {
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = buildForegroundRevivePendingIntent(appCtx, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+            val triggerAt = SystemClock.elapsedRealtime() + delayMs.coerceIn(400L, 10_000L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            } else {
+                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            }
+        }
+    }
+
+    fun schedulePostBackgroundSanityCheck(context: Context) {
+        val appCtx = context.applicationContext
+        if (!shouldStayAlive(appCtx)) return
+        // Arms an OS-side wake before XOS SwipeUpCleanPolicy can SIGKILL the process on Recents clear.
+        scheduleRebindCheck(appCtx, delayMs = 2400L, requestCode = REQ_REBIND_ALARM_BACKUP)
+    }
+
+    fun cancelPostBackgroundSanityCheck(context: Context) {
+        val appCtx = context.applicationContext
+        runCatching {
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = buildRebindPendingIntent(appCtx, REQ_REBIND_ALARM_BACKUP, PendingIntent.FLAG_NO_CREATE)
+            if (pi != null) {
+                am.cancel(pi)
+                pi.cancel()
+            }
+        }
     }
 
     fun scheduleRebindCheck(
@@ -200,6 +240,10 @@ object NotchKeepAliveHelper {
                     am.cancel(pi)
                     pi.cancel()
                 }
+            }
+            buildForegroundRevivePendingIntent(appCtx, PendingIntent.FLAG_NO_CREATE)?.let { fgsPi ->
+                am.cancel(fgsPi)
+                fgsPi.cancel()
             }
         }
     }
@@ -301,26 +345,33 @@ object NotchKeepAliveHelper {
                 if (!BankGuard.paused.value &&
                     app.stateEngine.settings.value.masterEnabled &&
                     PermissionUtils.isAccessibilityListedInSettings(appCtx) &&
-                    PermissionUtils.hasSecureSettingsPermission(appCtx)
+                    PermissionUtils.hasSecureSettingsPermission(appCtx) &&
+                    !app.stateEngine.snapshot.value.isAccessibilityConnected
                 ) {
                     if (!forceImmediateAccHeal) {
-                        delay(950L)
+                        // Let Android 16's native AccessibilityManager rebind finish before touching Settings.Secure.
+                        delay(2800L)
                     }
                     accHealMutex.withLock {
                         val snapNow = app.stateEngine.snapshot.value
+                        // Never disable AccessibilityService while it is already connected in this process:
+                        // Android 16 mCrashedServices can make isAccessibilityBound() transiently return false.
                         val stillNeedsHeal = !BankGuard.paused.value &&
                             app.stateEngine.settings.value.masterEnabled &&
                             PermissionUtils.isAccessibilityListedInSettings(appCtx) &&
-                            (!snapNow.isAccessibilityConnected || !PermissionUtils.isAccessibilityBound(appCtx))
+                            !snapNow.isAccessibilityConnected &&
+                            !PermissionUtils.isAccessibilityBound(appCtx)
                         if (stillNeedsHeal) {
                             val now = SystemClock.elapsedRealtime()
-                            val cooldown = if (forceImmediateAccHeal) 4_000L else 15_000L
+                            val cooldown = if (forceImmediateAccHeal) 5_000L else 30_000L
                             if (now - lastAccHealElapsedMs >= cooldown) {
                                 lastAccHealElapsedMs = now
-                                // Clean >850ms cycle prevents Android 15/16 double-bind poisoning & clears mCrashedServices.
                                 PermissionUtils.setAccessibilityServiceEnabled(appCtx, false)
-                                delay(900L)
-                                if (!BankGuard.paused.value && app.stateEngine.settings.value.masterEnabled) {
+                                delay(1100L)
+                                if (!BankGuard.paused.value &&
+                                    app.stateEngine.settings.value.masterEnabled &&
+                                    !app.stateEngine.snapshot.value.isAccessibilityConnected
+                                ) {
                                     PermissionUtils.setAccessibilityServiceEnabled(appCtx, true)
                                 }
                             }
@@ -355,6 +406,25 @@ object NotchKeepAliveHelper {
             intent,
             baseFlags or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    private fun buildForegroundRevivePendingIntent(appCtx: Context, baseFlags: Int): PendingIntent? {
+        val intent = Intent(appCtx, NotchKeepAliveService::class.java)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(
+                appCtx,
+                REQ_FGS_REVIVE_ALARM,
+                intent,
+                baseFlags or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            PendingIntent.getService(
+                appCtx,
+                REQ_FGS_REVIVE_ALARM,
+                intent,
+                baseFlags or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
     }
 }
 
@@ -495,13 +565,26 @@ class NotchKeepAliveService : Service() {
 class NotchRebindReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != NotchKeepAliveHelper.ACTION_REBIND_CHECK) return
-        if (NotchKeepAliveHelper.shouldStayAlive(context)) {
-            NotchKeepAliveHelper.schedulePeriodicGuardian(context)
-            NotchKeepAliveHelper.startForegroundGuardian(context)
-            val pending = goAsync()
-            NotchKeepAliveHelper.ensureServicesHealthyAsync(context) {
-                runCatching { pending.finish() }
+        if (!NotchKeepAliveHelper.shouldStayAlive(context)) return
+        val snap = runCatching { FalconNotchApp.instance.stateEngine.snapshot.value }.getOrNull()
+        if (snap != null) {
+            val needNotif = PermissionUtils.isNotificationListenerEnabled(context) &&
+                !snap.isNotificationListenerConnected
+            val needAcc = PermissionUtils.isAccessibilityListedInSettings(context) &&
+                !BankGuard.paused.value &&
+                !snap.isAccessibilityConnected
+            val needOverlay = PermissionUtils.canDrawOverlays(context) &&
+                !BankGuard.paused.value &&
+                !snap.isOverlayHostConnected
+            if (!needNotif && !needAcc && !needOverlay) {
+                return
             }
+        }
+        NotchKeepAliveHelper.schedulePeriodicGuardian(context)
+        NotchKeepAliveHelper.startForegroundGuardian(context)
+        val pending = goAsync()
+        NotchKeepAliveHelper.ensureServicesHealthyAsync(context) {
+            runCatching { pending.finish() }
         }
     }
 }

@@ -25,6 +25,18 @@ import kotlinx.coroutines.launch
  */
 class IslandAccessibilityService : AccessibilityService() {
 
+    companion object {
+        @Volatile
+        internal var activeInstance: IslandAccessibilityService? = null
+
+        internal fun matchesInstaPayLaunchLabel(text: CharSequence?): Boolean {
+            if (text.isNullOrBlank()) return false
+            val s = text.toString().trim().lowercase()
+            return s == "instapay" || s.contains("instapay") ||
+                s.contains("انستاباي") || s.contains("إنستاباي") || s.contains("انستا باي") || s.contains("إنستا باي")
+        }
+    }
+
     private val app get() = FalconNotchApp.instance
     private val engine get() = app.stateEngine
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -32,9 +44,33 @@ class IslandAccessibilityService : AccessibilityService() {
     private val keyguardManager by lazy { getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager }
     private var overlayHost: OverlayWindowHost? = null
 
+    internal fun disableImmediatelyForBank() {
+        overlayHost?.detach()
+        overlayHost = null
+        if (activeInstance === this || activeInstance == null) {
+            engine.setServiceStatus(accessibilityConnected = false)
+        }
+        runCatching { disableSelf() }
+    }
+
+    internal fun detachHostForReplacement() {
+        overlayHost?.detach()
+        overlayHost = null
+        serviceScope.coroutineContext[kotlinx.coroutines.Job]?.let { job ->
+            // Stop child collectors on superseded binding without killing process scope.
+            job.children.forEach { it.cancel() }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        val previous = activeInstance
+        if (previous != null && previous !== this) {
+            previous.detachHostForReplacement()
+        }
+        activeInstance = this
         if (BankGuard.paused.value) {
+            activeInstance = null
             engine.setServiceStatus(accessibilityConnected = false)
             runCatching { disableSelf() }
             return
@@ -87,9 +123,26 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        val type = event?.eventType ?: return
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val clickedInstaPay = matchesInstaPayLaunchLabel(event.contentDescription) ||
+                event.text.any { matchesInstaPayLaunchLabel(it) }
+            if (clickedInstaPay) {
+                BankGuard.notifyPreLaunchHint("launcher_click")
+            }
+            return
+        }
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString() ?: return
-            BankGuard.notifyForeground(pkg, event.className?.toString())
+            val cls = event.className?.toString()
+            if ((pkg == "com.android.systemui" || pkg == "android") &&
+                (matchesInstaPayLaunchLabel(cls) || matchesInstaPayLaunchLabel(event.contentDescription) ||
+                    event.text.any { matchesInstaPayLaunchLabel(it) })
+            ) {
+                BankGuard.notifyPreLaunchHint("starting_window")
+                return
+            }
+            BankGuard.notifyForeground(pkg, cls)
             if (pkg == "com.transsion.aod") {
                 engine.setDeviceLocked(true)
                 return
@@ -116,7 +169,10 @@ class IslandAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         overlayHost?.detach()
         overlayHost = null
-        engine.setServiceStatus(accessibilityConnected = false)
+        if (activeInstance === this) {
+            activeInstance = null
+            engine.setServiceStatus(accessibilityConnected = false)
+        }
         return super.onUnbind(intent)
     }
 
@@ -130,8 +186,12 @@ class IslandAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         overlayHost?.detach()
         overlayHost = null
-        // Notify AFTER detach so NotificationListener immediately takes over via TYPE_APPLICATION_OVERLAY!
-        engine.setServiceStatus(accessibilityConnected = false)
+        // Notify AFTER detach only if this instance was still the active one, preventing stale bindings
+        // from tearing down a replacement host or falsely forcing NotificationListener double-attach.
+        if (activeInstance === this) {
+            activeInstance = null
+            engine.setServiceStatus(accessibilityConnected = false)
+        }
         serviceScope.cancel()
         super.onDestroy()
     }

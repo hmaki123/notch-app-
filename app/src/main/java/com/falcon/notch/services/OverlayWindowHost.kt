@@ -761,11 +761,21 @@ class OverlayWindowHost(
         val maxCenterShiftPx = ((screenWidthPx - expectedOuterWidthPx - dpToPx(8f)) / 2).coerceAtLeast(0)
         val expandedCenterX = ((cutoutCenterXPx - screenWidthPx / 2) + userOffsetXPx)
             .coerceIn(-maxCenterShiftPx, maxCenterShiftPx)
+        val targetExpandedAlpha = if (
+            windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY &&
+            (targetExpandedFlags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
+        ) {
+            0.8f
+        } else {
+            1.0f
+        }
         if (targetExpandedFlags != lastExpandedFlags ||
             expandedCenterX != lastExpandedX ||
-            expandedTargetY != lastExpandedY
+            expandedTargetY != lastExpandedY ||
+            eParams.alpha != targetExpandedAlpha
         ) {
             eParams.flags = targetExpandedFlags
+            eParams.alpha = targetExpandedAlpha
             eParams.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             eParams.x = expandedCenterX
             eParams.y = expandedTargetY

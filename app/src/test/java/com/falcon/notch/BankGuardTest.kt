@@ -40,5 +40,10 @@ class BankGuardTest {
             src.contains("PermissionUtils.isAccessibilityListedInSettings(ctx)") &&
                 src.contains("PermissionUtils.isAccessibilityBound(ctx)")
         )
+        assertTrue(
+            "Expected synchronous zero-latency pre-launch disable + sibling wakeup bridge",
+            src.contains("disableImmediatelyForBank()") &&
+                src.contains("ACTION_SHOT_SIBLING_EXIT")
+        )
     }
 }

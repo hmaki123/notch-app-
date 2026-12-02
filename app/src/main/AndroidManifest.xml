@@ -22,6 +22,8 @@
         tools:ignore="ProtectedPermissions" />
 
     <queries>
+        <package android:name="com.fasha.threefingershot" />
+        <package android:name="com.egyptianbanks.instapay" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -114,6 +116,15 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.falcon.notch.ACTION_REBIND_CHECK" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".services.SiblingBankBridgeReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.falcon.notch.ACTION_SIBLING_INSTAPAY_ENTER" />
             </intent-filter>
         </receiver>
 

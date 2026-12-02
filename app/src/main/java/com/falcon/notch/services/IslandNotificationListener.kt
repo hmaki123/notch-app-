@@ -96,13 +96,25 @@ class IslandNotificationListener : NotificationListenerService(), MediaActionBri
         NotchKeepAliveHelper.ensureRunningIfEligible(this)
         startOverlayHostArbitration()
         setupMediaSessions()
+        syncActiveNotificationsCatchUp()
+        // Retry once shortly after bind: MediaSessionManager & activeNotifications can populate ~200-450ms post-rebind.
+        appScope.launch(Dispatchers.Main.immediate) {
+            delay(450L)
+            if (activeController == null) {
+                setupMediaSessions()
+            }
+            syncActiveNotificationsCatchUp()
+        }
+    }
+
+    private fun syncActiveNotificationsCatchUp() {
         runCatching {
             val nowMs = System.currentTimeMillis()
             activeNotifications?.forEach { sbn ->
                 if (sbn.isOngoing) {
                     handleNotification(sbn, isInitialSync = true)
-                } else if ((nowMs - sbn.postTime) in 0L..15_000L) {
-                    // Catch up any fresh notification that arrived during the ~1s Recents-swipe respawn window!
+                } else if ((nowMs - sbn.postTime) in 0L..45_000L) {
+                    // Catch up any fresh notification that arrived during the Recents-swipe respawn window!
                     val postSignature = "${sbn.key}_${sbn.postTime}"
                     if (catchUpDeliveredPosts.add(postSignature)) {
                         handleNotification(sbn, isInitialSync = false)

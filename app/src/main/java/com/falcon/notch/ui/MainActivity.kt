@@ -124,6 +124,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        NotchKeepAliveHelper.cancelPostBackgroundSanityCheck(this)
+    }
+
     override fun onPause() {
         super.onPause()
         FalconNotchApp.instance.stateEngine.setCalibrationPreview(false)
@@ -134,6 +139,9 @@ class MainActivity : ComponentActivity() {
         val engine = FalconNotchApp.instance.stateEngine
         engine.setCalibrationPreview(false)
         engine.clearAllDemoActivities(collapseIfShowingDemo = true)
+        if (!isChangingConfigurations) {
+            NotchKeepAliveHelper.schedulePostBackgroundSanityCheck(this)
+        }
     }
 }
 
@@ -302,7 +310,11 @@ private fun FalconNotchAppRoot(
             val cn = ComponentName(context, IslandNotificationListener::class.java)
             repeat(5) { attempt ->
                 if (app.stateEngine.snapshot.value.isNotificationListenerConnected) return@LaunchedEffect
-                runCatching { NotificationListenerService.requestRebind(cn) }
+                if (attempt == 1) {
+                    NotchKeepAliveHelper.healNotificationListenerIfStuck(context, forceImmediate = true)
+                } else {
+                    runCatching { NotificationListenerService.requestRebind(cn) }
+                }
                 delay(1200L * (attempt + 1))
             }
         } else if (perms.canDrawOverlays && connState.notifConnected && !connState.overlayConnected) {
